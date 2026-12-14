@@ -15,7 +15,7 @@ jobs:
       run:
         working-directory: linux
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Install GTK and virtual X11 dependencies on the runner
@@ -36,7 +36,7 @@ jobs:
           dpkg-deb --extract dist/*.deb "$RUNNER_TEMP/gatherink-deb"
           test -x "$RUNNER_TEMP/gatherink-deb/usr/bin/gatherink"
           tar -tzf dist/*.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: GatherInk-Linux
           path: linux/dist/*

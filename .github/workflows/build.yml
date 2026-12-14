@@ -12,14 +12,14 @@ jobs:
   linux:
     uses: ./.github/workflows/linux.yml
   apple:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - run: bash macos/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: macOS
           path: macos/build/*.zip
@@ -27,7 +27,7 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Verify scripts and package the browser extension
@@ -38,7 +38,7 @@ jobs:
           mkdir -p dist
           (cd extension && zip -qr ../dist/GatherInk-0.1.0-chromium.zip .)
           cp web/index.html dist/GatherInk-0.1.0-demo.html
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: Browser
           path: dist/*
@@ -50,10 +50,10 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           merge-multiple: true
           path: release
@@ -72,4 +72,8 @@ jobs:
           test -s gatherink_0.1.0_all.deb
           sha256sum * > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
+          if gh release view v0.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v0.1.0 already exists. No assets changed."
+            exit 0
+          fi
           gh release create v0.1.0 ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GatherInk 拾文 v0.1.0" --notes-file ../docs/release.md
