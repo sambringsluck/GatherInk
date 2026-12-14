@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GatherInk 拾文设置</title><link rel="stylesheet" href="settings.css"></head>
+<body><main><header><strong>GatherInk 拾文</strong><small id="status" role="status">设置自动保存到本机</small></header>
+<div class="layout"><nav aria-label="设置分组">
+<button data-id="look" aria-pressed="true">浮窗</button><button data-id="keys" aria-pressed="false">快捷键</button><button data-id="join" aria-pressed="false">拼接</button><button data-id="privacy" aria-pressed="false">隐私</button></nav>
+<section id="look">
+<h2>选区输入框</h2>
+<label>首次复制时显示<input type="checkbox" id="first"></label>
+<label>收起方式<select id="dismiss"><option value="move">鼠标移开</option><option value="time">停留 5 秒</option><option value="manual">手动关闭</option></select></label>
+<label>优先位置<select id="where"><option value="up">选区上方</option><option value="down">选区下方</option></select></label>
+<div class="sample"><span id="demo">GatherInk 拾文　 ×</span><mark>GatherInk 拾文</mark></div>
+<p>在网页正文中复制第一段，选中下一段后右键追加。点输入框编辑，Enter 保存，Shift + Enter 换行，Esc 取消。粘贴键照常使用。</p>
+</section>
+<section id="keys" hidden><h2>浏览器快捷键</h2>
+<label>普通复制<kbd id="copy"></kbd></label>
+<label>追加选中文字<kbd id="append"></kbd></label>
+<label>查看暂存稿<kbd id="review"></kbd></label>
+<label>撤销上次操作<kbd id="undo"></kbd></label>
+<label>粘贴合稿<kbd id="paste"></kbd></label>
+<button id="change">更改扩展快捷键</button>
+<p>如有冲突，请前往浏览器扩展程序的“键盘快捷键”页改键。也可在网页正文右键选择拾文操作。</p></section>
+<section id="join" hidden><h2>下一次追加</h2>
+<label>分隔方式<select id="mode"><option value="smart">智能间距</option><option value="space">空格</option><option value="line">换行</option><option value="blank">空一行</option><option value="comma">英文逗号</option><option value="raw">直接相连</option></select></label>
+<label>中英文之间补空格<input type="checkbox" id="mixed"></label><p>预览</p><div class="example" id="example"></div>
+<p>修改只影响之后的追加。需要保留代码或网址片段的原始间距时，请用“直接相连”。</p></section>
+<section id="privacy" hidden><h2>本机处理</h2>
+<label>隐藏预览正文<input type="checkbox" id="mask"></label>
+<label>暂停拾文并清空暂存<input type="checkbox" id="paused"></label>
+<label for="exclude">排除域名及子域名</label><textarea id="exclude" rows="2" placeholder="example.org，每行一个域名" spellcheck="false"></textarea>
+<p>仅在核对并处理你的追加、编辑、撤销或查看请求时读取剪贴板。10 分钟无更改自动清空暂存。系统剪贴板、同步和历史仍受设备设置管理。</p><button id="forget">清空本次暂存及撤销记录</button></section>
+</div></main><script src="shared.js"></script><script src="join.js"></script><script src="settings.js"></script></body></html>

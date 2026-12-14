@@ -1,0 +1,75 @@
+name: GatherInk
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+  linux:
+    uses: ./.github/workflows/linux.yml
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash macos/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macOS
+          path: macos/build/*.zip
+          if-no-files-found: error
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify scripts and package the browser extension
+        run: |
+          node tests/join.test.js
+          for file in extension/*.js; do node --check "$file"; done
+          python3 -m json.tool extension/manifest.json >/dev/null
+          mkdir -p dist
+          (cd extension && zip -qr ../dist/GatherInk-0.1.0-chromium.zip .)
+          cp web/index.html dist/GatherInk-0.1.0-demo.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Browser
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: [apple, windows, linux, browser]
+    if: github.event_name == 'push' && github.repository == 'sambringsluck/GatherInk' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v0.1.0')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: release
+      - name: Verify six downloads and publish the first release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          test "$(find . -maxdepth 1 -type f | wc -l)" = 6
+          for bundle in *.zip; do unzip -tq "$bundle"; done
+          test -s GatherInk-0.1.0-win-x64.zip
+          test -s GatherInk-0.1.0-macOS-universal.zip
+          test -s GatherInk-0.1.0-demo.html
+          test -s GatherInk-0.1.0-chromium.zip
+          test -s GatherInk-0.1.0-linux.tar.gz
+          test -s gatherink_0.1.0_all.deb
+          sha256sum * > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release create v0.1.0 ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GatherInk 拾文 v0.1.0" --notes-file ../docs/release.md

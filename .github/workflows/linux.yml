@@ -1,0 +1,43 @@
+name: Linux desktop
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: linux
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install GTK and virtual X11 dependencies on the runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-3.0 python3-xlib xvfb xauth xclip xdotool dbus-x11 desktop-file-utils
+      - name: Check text rules and draft state
+        run: |
+          /usr/bin/python3 -m compileall -q .
+          /usr/bin/python3 -m unittest discover -s tests -v
+          desktop-file-validate gatherink.desktop
+      - name: Exercise clipboard behavior on a private X server
+        run: GATHERINK_XVFB_TEST=1 xvfb-run -a dbus-run-session -- /usr/bin/python3 tests/x11_smoke.py
+      - name: Build and inspect the archives
+        run: |
+          /usr/bin/python3 package.py
+          dpkg-deb --info dist/*.deb
+          dpkg-deb --extract dist/*.deb "$RUNNER_TEMP/gatherink-deb"
+          test -x "$RUNNER_TEMP/gatherink-deb/usr/bin/gatherink"
+          tar -tzf dist/*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GatherInk-Linux
+          path: linux/dist/*
+          if-no-files-found: error

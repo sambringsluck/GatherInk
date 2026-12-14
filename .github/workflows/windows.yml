@@ -1,0 +1,29 @@
+name: Windows
+"on":
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Test, publish and verify self-contained x64 package
+        shell: pwsh
+        run: ./windows/build.ps1
+      - name: Upload portable app
+        uses: actions/upload-artifact@v4
+        with:
+          name: GatherInk-0.1.0-win-x64
+          path: windows/artifacts/GatherInk-0.1.0-win-x64.zip
+          if-no-files-found: error
+          retention-days: 14

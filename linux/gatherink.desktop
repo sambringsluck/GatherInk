@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=GatherInk
+Name[zh_CN]=GatherInk 拾文
+Comment=Collect and edit multiple selections for one paste
+Comment[zh_CN]=把多处选文合成一稿，一次粘贴
+Exec=gatherink
+Icon=gatherink
+Terminal=false
+Categories=Utility;GTK;
+StartupNotify=true

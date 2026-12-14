@@ -1,0 +1,13 @@
+.DS_Store
+*.user
+.vs/
+bin/
+obj/
+build/
+dist/
+.build/
+artifacts/
+__pycache__/
+*.pyc
+*.app/
+node_modules/

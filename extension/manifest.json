@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "GatherInk 拾文",
+  "version": "0.1.0",
+  "description": "在多个网页中选取文字，追加、编辑，再用普通粘贴键一次贴出。仅本机处理。",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "contextMenus", "clipboardRead", "clipboardWrite", "offscreen", "alarms"],
+  "icons": {"16":"icons/16.png","32":"icons/32.png","48":"icons/48.png","128":"icons/128.png"},
+  "background": {"service_worker": "worker.js"},
+  "action": {"default_title": "GatherInk 拾文设置", "default_popup": "settings.html"},
+  "options_page": "settings.html",
+  "incognito": "not_allowed",
+  "commands": {
+    "append": {"suggested_key": {"default":"Ctrl+Shift+1","mac":"MacCtrl+Shift+C"}, "description":"追加选中文字"},
+    "review": {"description":"查看当前暂存稿"},
+    "undo": {"description":"撤销上一次追加或编辑"}
+  },
+  "content_scripts": [{
+    "matches": ["https://*/*", "http://*/*"], "js": ["shared.js", "page.js"],
+    "run_at": "document_start", "all_frames": false
+  }],
+  "web_accessible_resources": [
+    {"resources": ["edit.html"], "matches": ["https://*/*","http://*/*"]}
+  ]
+}
