@@ -26,9 +26,7 @@ final class Capsule:NSObject, NSWindowDelegate {
     private let scroll=NSScrollView(frame:.zero)
     private let closeButton=NSButton()
     private var anchor=NSRect.zero
-    private var lastPoint=NSPoint.zero
-    private var moved=false
-    private var outside:TimeInterval?
+    private var path = PreviewPath(start: .zero)
     private var shown=0.0
     private var notice=false
     private var waiting=false
@@ -64,9 +62,10 @@ final class Capsule:NSObject, NSWindowDelegate {
         guard !editing else {return}
         self.waiting=waiting
         closeButton.toolTip=waiting ? "取消等待复制" : "收起并保留文字"
-        notice=message;shown=ProcessInfo.processInfo.systemUptime;moved=false;outside=nil
-        lastPoint=NSEvent.mouseLocation
-        anchor=rect ?? NSRect(x:lastPoint.x-12,y:lastPoint.y-8,width:24,height:16)
+        notice=message;shown=ProcessInfo.processInfo.systemUptime
+        let start = NSEvent.mouseLocation
+        path = PreviewPath(start: start)
+        anchor=rect ?? NSRect(x:start.x-12,y:start.y-8,width:24,height:16)
         let value = message ? text : (options.mask ? "已暂存，点此查看" : String(text.suffix(480)).replacingOccurrences(of:"\n",with:"  ↵  "))
         label.stringValue=value
         let width=min(416,max(184,ceil((value as NSString).size(withAttributes:[.font:label.font!]).width)+58))
@@ -109,12 +108,12 @@ final class Capsule:NSObject, NSWindowDelegate {
         guard visible,!editing,!waiting else{return}
         let now=ProcessInfo.processInfo.systemUptime
         let pos=NSEvent.mouseLocation
-        if !moved && hypot(lastPoint.x-pos.x,lastPoint.y-pos.y)>3 {moved=true}
-        if panel.frame.insetBy(dx:-4,dy:-4).contains(pos) {shown=now;outside=nil;return}
-        if notice || options.closeMode==1 {if now-shown>5 {hide()};return}
-        if options.closeMode==2 || !moved {return}
-        if nearBox(pos,anchor,panel.frame){outside=nil}
-        else if let since=outside {if now-since>=0.13 {hide()}}
-        else {outside=now}
+        if notice || options.closeMode==1 {
+            if panel.frame.insetBy(dx:-4,dy:-4).contains(pos) {shown=now}
+            else if now-shown>5 {hide()}
+            return
+        }
+        guard options.closeMode != 2 else {return}
+        if path.shouldDismiss(at: pos, anchor: anchor, panel: panel.frame, now: now) {hide()}
     }
 }

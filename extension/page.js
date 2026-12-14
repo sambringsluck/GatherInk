@@ -92,14 +92,19 @@
     host.onpointerleave=()=>{hovered=false;schedule()};
     position();schedule();
   }
+  let lastPointer;
   function track(e) {
+    const previous=lastPointer;
+    lastPointer={x:e.clientX,y:e.clientY};
     if(!ui||ui.editing||ui.alert||ui.dismiss!=='move'||e.pointerType==='touch')return;
     const x=e.clientX,y=e.clientY,r=ui.box.getBoundingClientRect(),a=ui.anchor;
     const inside=z=>x>=z.left-9&&x<=z.right+9&&y>=z.top-9&&y<=z.bottom+9;
     const bridge=x>=Math.min(a.left,r.left)-8&&x<=Math.max(a.right,r.right)+8&&
       y>=Math.min(a.bottom,r.bottom)-6&&y<=Math.max(a.top,r.top)+6;
-    if(inside(a)||inside(r)||bridge) {clearTimeout(leave);leave=null;}
-    else if(!leave) leave=setTimeout(close,130);
+    if(inside(a)||inside(r)||bridge) {clearTimeout(leave);leave=null;return;}
+    const distance=p=>Math.hypot(Math.max(0,r.left-p.x,p.x-r.right),Math.max(0,r.top-p.y,p.y-r.bottom));
+    if(previous&&distance(lastPointer)<distance(previous)){clearTimeout(leave);leave=null;}
+    if(!leave) leave=setTimeout(close,130);
   }
   window.addEventListener('pointermove',track,true);
   document.addEventListener('pointerleave',()=>{if(ui&&!ui.editing&&ui.dismiss==='move'&&!leave)leave=setTimeout(close,130);});

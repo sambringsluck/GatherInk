@@ -14,7 +14,7 @@ internal sealed class Bubble : Form
     readonly int margin;
     readonly long started = Environment.TickCount64;
     long away;
-    readonly Point initial = Cursor.Position;
+    Point previous = Cursor.Position;
     bool moved;
     protected override bool ShowWithoutActivation => true;
     protected override CreateParams CreateParams
@@ -95,9 +95,11 @@ internal sealed class Bubble : Form
             if (now - started >= 5000 && !Bounds.Contains(p)) Close();
             return;
         }
-        if (!moved && p == initial) return;
+        if (!moved && p == previous) return;
+        bool closer = Hover.Approaching(Bounds, previous, p);
+        previous = p;
         moved = true;
-        if (Hover.Near(anchor, Bounds, p, margin)) away = 0;
+        if (closer || Hover.Near(anchor, Bounds, p, margin)) away = 0;
         else if (away == 0) away = now;
         else if (now - away >= 130) Close();
     }

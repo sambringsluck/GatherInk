@@ -16,7 +16,7 @@ except (ImportError, ValueError):
     sys.exit('缺少 GTK 3。请安装 python3-gi 和 gir1.2-gtk-3.0 后使用系统 Python 运行。')
 
 from bubble import Bubble
-from core import Draft, ignore_app, ignore_targets, preferences, valid
+from core import Draft, binding, ignore_app, ignore_targets, preferences, valid
 from settings import Settings
 
 
@@ -80,6 +80,16 @@ class GatherInk(Gtk.Application):
         return True
 
     def update(self, key, value):
+        if key == 'key':
+            if not self.x11 or not binding(value):
+                self.note('此快捷键不可用。已保留原设置。')
+                return False
+            if not self.prefs['enabled']:
+                # Also check conflicts in manual mode, then immediately release the test grab.
+                if not self.x11.bind(value):
+                    self.note('追加键已被占用，已保留原设置。')
+                    return False
+                self.x11.unbind()
         if (key == 'enabled' and value) or (key == 'key' and self.prefs['enabled']):
             if not self.enable(value if key == 'key' else self.prefs['key']):
                 self.note('追加键不可用，已保留原设置。请选择其他快捷键。')
@@ -120,8 +130,8 @@ class GatherInk(Gtk.Application):
             return
         dialog = Gtk.MessageDialog(transient_for=self.window, modal=True,
                                    message_type=Gtk.MessageType.QUESTION,
-                                   buttons=Gtk.ButtonsType.NONE, text='清空当前暂存稿？')
-        dialog.format_secondary_text('撤销记录会一起清除。系统剪贴板和已粘贴的内容保持不变。')
+                                   buttons=Gtk.ButtonsType.NONE, text='清空这次收集的文字？')
+        dialog.format_secondary_text('这会删除暂存文字和撤销记录，无法恢复。系统剪贴板和已经粘贴的内容不会改变。')
         dialog.add_button('取消', Gtk.ResponseType.CANCEL)
         dialog.add_button('清空', Gtk.ResponseType.OK)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
@@ -132,7 +142,7 @@ class GatherInk(Gtk.Application):
             self.clear()
 
     def owner_changed(self, _clipboard, _event):
-        if self.writing or not self.prefs['enabled']:
+        if self.writing or not self.prefs['enabled'] or self.bubble.editing:
             return
         owner = self.x11.owner()
         if owner and owner == self.ours:
@@ -148,6 +158,8 @@ class GatherInk(Gtk.Application):
 
     def read(self, operation):
         primary = operation == 'primary'
+        if primary and getattr(self.window, 'recording', False) is True:
+            return
         automatic = operation in ('copy', 'primary')
         if automatic != self.prefs['enabled'] or self.bubble.editing:
             return

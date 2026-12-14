@@ -15,7 +15,7 @@ os.environ['XDG_CONFIG_HOME'] = temp.name
 os.environ['XDG_SESSION_TYPE'] = 'x11'
 os.environ['GDK_BACKEND'] = 'x11'
 
-from gatherink import GatherInk, GLib
+from gatherink import GatherInk, GLib, Gtk
 from x11 import X11
 
 failures = []
@@ -48,6 +48,30 @@ def delay(seconds=.12):
 def copy(text, selection='clipboard'):
     subprocess.run(['xclip', '-in', '-selection', selection], check=True, input=text.encode(),
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+    delay()
+
+
+def record(combo, confirm=True):
+    # Drive the actual GTK key recorder, including cancellation and its modal event loop.
+    def press():
+        dialog = next(w for w in Gtk.Window.list_toplevels()
+                      if w.get_visible() and w.get_title() == '录制追加快捷键')
+        dialog.get_window().focus(0)
+        dialog.get_display().sync()
+        subprocess.run(['xdotool', 'key', combo, 'Return' if confirm else 'Escape'], check=True)
+        return False
+
+    def abort():
+        for window in Gtk.Window.list_toplevels():
+            if window.get_visible() and window.get_title() == '录制追加快捷键':
+                window.response(Gtk.ResponseType.CANCEL)
+        return False
+
+    GLib.timeout_add(150, press)
+    timeout = GLib.timeout_add_seconds(4, abort)
+    app.window.record_shortcut()
+    if GLib.MainContext.default().find_source_by_id(timeout):
+        GLib.source_remove(timeout)
     delay()
 
 
@@ -100,6 +124,26 @@ assert app.clipboard.wait_for_text() == 'We study how memory'
 copy('New draft')
 wait(lambda: app.draft.text == 'New draft')
 assert not app.draft.undo_stack
+record('Control_L+1')
+assert app.prefs['key'] == 'Ctrl+1'
+assert 'Ctrl+1' in app.path.read_text()
+copy('custom', 'primary')
+subprocess.run(['xdotool', 'key', 'Control_L+1'], check=True)
+wait(lambda: app.draft.text == 'New draft custom')
+record('Control_L+Shift_L+d', False)
+assert app.prefs['key'] == 'Ctrl+1'
+record('Control_L+Shift_L+d')
+assert app.prefs['key'] == 'Ctrl+Shift+D'
+other = X11(lambda: None)
+assert other.bind('Ctrl+1')
+assert not app.update('key', 'Ctrl+1')
+assert app.prefs['key'] == 'Ctrl+Shift+D'
+other.close()
+copy('retained', 'primary')
+subprocess.run(['xdotool', 'key', 'Control_L+Shift_L+d'], check=True)
+wait(lambda: app.draft.text == 'New draft custom retained')
+app.window.reset_shortcut()
+assert app.prefs['key'] == 'altc'
 assert app.update('enabled', False)
 assert not app.draft.text
 assert not app.x11.keys

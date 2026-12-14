@@ -44,15 +44,18 @@ final class Hotkey {
             return noErr
         },1,&type,Unmanaged.passUnretained(self).toOpaque(),&handler)
     }
-    static let combos:[(Int,Int)] = [(kVK_ANSI_C,cmdKey|shiftKey),(kVK_ANSI_1,cmdKey),(kVK_ANSI_C,controlKey|cmdKey),(kVK_ANSI_Equal,cmdKey|shiftKey),(0,0),(kVK_ANSI_C,controlKey|optionKey)]
-    func bind(_ i:Int)->Bool {
-        if i==4 {if let key=key {UnregisterEventHotKey(key)}; key=nil;return true}
-        let combos=Self.combos
-        guard combos.indices.contains(i) else{return false}
-        let (code,flags)=combos[i]; var new:EventHotKeyRef?
-        guard RegisterEventHotKey(UInt32(code),UInt32(flags),EventHotKeyID(signature:0x47494E4B,id:1),GetApplicationEventTarget(),0,&new)==noErr else{return false}
+    private(set) var current:Shortcut = .menu
+    func bind(_ choice:Shortcut)->Bool {
+        if current == choice {return true}
+        if choice == .menu {
+            if let key=key {UnregisterEventHotKey(key)}
+            key=nil;current = .menu;return true
+        }
+        guard choice.problem == nil, handler != nil else {return false}
+        var new:EventHotKeyRef?
+        guard RegisterEventHotKey(UInt32(choice.code),UInt32(choice.flags),EventHotKeyID(signature:0x47494E4B,id:1),GetApplicationEventTarget(),0,&new)==noErr else{return false}
         if let key=key {UnregisterEventHotKey(key)}
-        key=new;return true
+        key=new;current=choice;return true
     }
     deinit{if let key=key {UnregisterEventHotKey(key)};if let h=handler{RemoveEventHandler(h)}}
 }

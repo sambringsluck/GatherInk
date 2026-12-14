@@ -33,12 +33,32 @@ func runTests() {
     let name="GatherInk.Test."+UUID().uuidString, db=UserDefaults(suiteName:name)!
     defer{db.removePersistentDomain(forName:name)}
     let settings=Options(db)
-    test(settings.key==0 && Hotkey.combos[0] == (kVK_ANSI_C,cmdKey|shiftKey),"one-hand default")
-    test(Hotkey.combos.count==Options.keys.count && Options.keys.count==Options.hints.count,"key map")
-    settings.key=1
-    test(Options(db).key==1 && Hotkey.combos[1] == (kVK_ANSI_1,cmdKey),"Command 1 optional")
+    test(settings.shortcut == Shortcut(kVK_ANSI_C,cmdKey|shiftKey),"one-hand default")
+    for (index, preset) in Shortcut.presets.enumerated(){
+        db.set(index,forKey:"key")
+        test(Options(db).shortcut == preset,"previous release preference migration")
+        test(preset == .menu || preset.problem == nil,"preset validity")
+    }
+    let custom = Shortcut(kVK_ANSI_D,cmdKey|optionKey)
+    test(settings.choose(custom) && Options(db).shortcut == custom,"new shortcut persists")
+    test(settings.choose(Shortcut(kVK_ANSI_1,cmdKey)) && Options(db).shortcut.label == "⌘ 1","two-key shortcut")
+    let event=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[.option,.command],timestamp:10,windowNumber:0,context:nil,characters:"d",charactersIgnoringModifiers:"d",isARepeat:false,keyCode:UInt16(kVK_ANSI_D))!
+    test(Shortcut(event:event)==custom,"event decoding")
+    for bad in [Shortcut(kVK_ANSI_C,cmdKey),Shortcut(kVK_ANSI_V,cmdKey),Shortcut(kVK_ANSI_X,cmdKey),Shortcut(kVK_ANSI_V,cmdKey|shiftKey),Shortcut(kVK_ANSI_V,cmdKey|shiftKey|optionKey),Shortcut(kVK_ANSI_Q,cmdKey),Shortcut(kVK_ANSI_D,0),Shortcut(kVK_ANSI_D,shiftKey),Shortcut(99999,controlKey)] {
+        test(!settings.choose(bad) && Options(db).shortcut.label=="⌘ 1","keep native key")
+    }
+    settings.register={_ in false}
+    test(!settings.choose(custom) && settings.shortcut == Shortcut.presets[1] && Options(db).shortcut == settings.shortcut && settings.keyError,"registration failure preserves previous selection")
+    settings.register={_ in true}
     settings.defaults()
-    test(settings.key==0,"reset shortcut")
+    test(Options(db).shortcut==Shortcut.presets[0] && !settings.keyError,"restore default binding")
+    test(settings.excludes("com.apple.Terminal") && settings.excludes("com.googlecode.iterm2"),"ignore defaults")
+    test(SkippedApp("com.apple.Terminal").name=="终端" && SkippedApp("com.googlecode.iterm2").name=="iTerm2","friendly names")
+    test(settings.addIgnored("org.Example.Source") && Options(db).excludes("org.example.source"),"add application")
+    test(!settings.addIgnored("org.example.SOURCE"),"no duplicates")
+    settings.removeIgnored("org.example.source")
+    test(!Options(db).excludes("org.example.source") && settings.excludes("com.apple.Terminal"),"remove one application")
+    test(SkippedApp.parse(" a.App, ,a.app，b.App ")==["a.App","b.App"],"normalize old list")
     test(!settings.enabled,"fresh installation has not consented")
     test(settings.excludes("com.1password.1password"),"ignore")
     let hosting=NSHostingView(rootView:Preferences(prefs:settings,forget:{}))

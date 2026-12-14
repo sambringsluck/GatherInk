@@ -119,6 +119,16 @@ internal static class Guard
 // The direct path from an expanded selection to the preview stays inside.
 internal static class Hover
 {
+    // A keyboard selection can be on the other side of the screen from the pointer.
+    public static bool Approaching(Rectangle panel, Point from, Point to)
+    {
+        static double DistanceSquared(Rectangle r, Point p)
+        {
+            double dx=p.X-Math.Clamp(p.X,r.Left,r.Right), dy=p.Y-Math.Clamp(p.Y,r.Top,r.Bottom);
+            return dx*dx + dy*dy;
+        }
+        return DistanceSquared(panel,to)<DistanceSquared(panel,from);
+    }
     public static bool Near(Rectangle selection, Rectangle window, Point point, int margin)
     {
         selection.Inflate(margin, margin); window.Inflate(margin, margin);

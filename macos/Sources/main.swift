@@ -15,8 +15,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var draft=Draft()
     private var armed:PendingCopy?
     private var lastTrigger=Date.distantPast
-    private var previousBinding:Int?
-    private var ignoreChange=false
     private var externalDraft:String?
     private var canSeed=false
     var front:NSRunningApplication? {NSWorkspace.shared.frontmostApplication}
@@ -30,7 +28,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             a.accessoryView=picker
             a.addButton(withTitle:"开启");a.addButton(withTitle:"暂不开启")
             prefs.enabled=a.runModal() == .alertFirstButtonReturn
-            prefs.key=picker.indexOfSelectedItem
+            prefs.choose(Shortcut.presets[picker.indexOfSelectedItem])
             UserDefaults.standard.set(true,forKey:"onboarded")
         }
         // Nothing above this point installs a shortcut, starts polling, or opens the general pasteboard.
@@ -45,8 +43,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         pop.getText={[weak self] in self?.draft.text ?? ""}
         pop.onEdit={[weak self] value in self?.edited(value)}
-        hot=Hotkey();hot?.triggered={[weak self] in self?.append()}
-        prefs.changed={[weak self] in self?.bind()}
+        hot=Hotkey()
+        hot?.triggered={[weak self] in
+            guard let self=self else{return}
+            if let record=self.prefs.recordExisting, self.window?.attachedSheet?.isKeyWindow == true {record()}
+            else {self.append()}
+        }
+        prefs.register={[weak self] key in
+            guard let self=self, let hot=self.hot else{return false}
+            if !self.prefs.enabled {return true}
+            return hot.bind(key)
+        }
         bind()
         let icon=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
         status=icon;icon.button?.image=NSImage(systemSymbolName:"text.badge.plus",accessibilityDescription:"GatherInk 拾文")
@@ -67,30 +74,28 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(unlock),name:NSWorkspace.didWakeNotification,object:nil)
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(switched),name:NSWorkspace.didActivateApplicationNotification,object:nil)
         let t=Timer(timeInterval:0.075,repeats:true){[weak self] _ in self?.step()};t.tolerance=0.012;RunLoop.main.add(t,forMode:.common);timer=t
-        if firstLaunch {showSettings()}
+        if firstLaunch || prefs.keyError {showSettings()}
     }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool{showSettings();return true}
     func bind(){
-        if ignoreChange {return}
-        if !prefs.enabled { _=hot?.bind(4);previousBinding=nil;prefs.keyStatus="已暂停。可通过菜单栏恢复。";return }
-        if previousBinding == prefs.key {return}
-        if hot?.bind(prefs.key)==true {
-            previousBinding=prefs.key
-            prefs.keyStatus=Options.hints[prefs.key]
-        }else{
-            ignoreChange=true;prefs.key=previousBinding ?? 4;ignoreChange=false
-            prefs.keyStatus="快捷键不可用，已保留原设置。请选择其他组合。"
+        prefs.keyError=false
+        if !prefs.enabled { _=hot?.bind(.menu);prefs.keyStatus="已暂停。恢复后启用所选快捷键。";return }
+        if hot?.bind(prefs.shortcut)==true {prefs.keyStatus=prefs.shortcut.hint}
+        else {
+            prefs.keyError=true
+            prefs.keyStatus="所选组合被占用，暂时只能通过菜单追加。请更换快捷键。"
+            status?.button?.toolTip=prefs.keyStatus
         }
     }
     func menuNeedsUpdate(_ menu:NSMenu) {
         menu.removeAllItems()
         func add(_ title:String,_ selector:Selector,_ enabled:Bool=true){let item=NSMenuItem(title:title,action:selector,keyEquivalent:"");item.target=self;item.isEnabled=enabled;menu.addItem(item)}
         add("查看并编辑暂存",#selector(reveal),prefs.enabled && !draft.text.isEmpty)
-        add(prefs.key == 4 ? "追加选中文字" : "追加选中文字      "+prefs.keys[prefs.key],#selector(append),prefs.enabled)
+        add(hot?.current == .menu ? "追加选中文字" : "追加选中文字      "+prefs.shortcut.label,#selector(append),prefs.enabled)
         if armed != nil {add("取消等待复制",#selector(cancel))}
         add("撤销上一步",#selector(undo),!draft.history.isEmpty)
         if externalDraft != nil {add("取回未提交的编辑…",#selector(recover))}
-        add("忘记本地暂存",#selector(forget),!draft.text.isEmpty || externalDraft != nil)
+        add("清除本次暂存",#selector(forget),!draft.text.isEmpty || externalDraft != nil)
         menu.addItem(.separator());add(prefs.enabled ? "暂停拾文" : "恢复拾文",#selector(toggle))
         add("设置…",#selector(showSettings));menu.addItem(.separator());add("退出 GatherInk",#selector(quit))
     }
@@ -98,7 +103,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if pop.editing {pop.finish(true)}
         cancel()
         if window==nil {
-            let w=NSWindow(contentRect:NSRect(x:0,y:0,width:690,height:455),styleMask:[.titled,.closable,.miniaturizable],backing:.buffered,defer:false)
+            let w=NSWindow(contentRect:NSRect(x:0,y:0,width:700,height:492),styleMask:[.titled,.closable,.miniaturizable],backing:.buffered,defer:false)
             w.isReleasedWhenClosed=false;w.title="GatherInk 拾文";w.contentView=NSHostingView(rootView:Preferences(prefs:prefs,forget:{[weak self] in self?.forget()}))
             w.center();window=w
         }
@@ -109,7 +114,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func switched(){
         if !pop.editing {cancel()}
     }
-    @objc func toggle(){prefs.enabled.toggle();forget();bind()}
+    @objc func toggle(){prefs.enabled.toggle();forget();bind();if prefs.keyError {showSettings()}}
     @objc func quit(){NSApp.terminate(nil)}
     @objc func cancel(){armed=nil;pop.hide()}
     private func discard() {draft.reset();externalDraft=nil;canSeed=false;cancel()}

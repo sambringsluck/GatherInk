@@ -17,15 +17,15 @@
 <label>查看暂存稿<kbd id="review"></kbd></label>
 <label>撤销上次操作<kbd id="undo"></kbd></label>
 <label>粘贴合稿<kbd id="paste"></kbd></label>
-<button id="change">更改扩展快捷键</button>
-<p>如有冲突，请前往浏览器扩展程序的“键盘快捷键”页改键。也可在网页正文右键选择拾文操作。</p></section>
+<button id="change">在浏览器中更改快捷键</button>
+<p id="keyState" role="status">正在读取浏览器快捷键…</p></section>
 <section id="join" hidden><h2>下一次追加</h2>
 <label>分隔方式<select id="mode"><option value="smart">智能间距</option><option value="space">空格</option><option value="line">换行</option><option value="blank">空一行</option><option value="comma">英文逗号</option><option value="raw">直接相连</option></select></label>
 <label>中英文之间补空格<input type="checkbox" id="mixed"></label><p>预览</p><div class="example" id="example"></div>
 <p>修改只影响之后的追加。需要保留代码或网址片段的原始间距时，请用“直接相连”。</p></section>
 <section id="privacy" hidden><h2>本机处理</h2>
-<label>隐藏预览正文<input type="checkbox" id="mask"></label>
-<label>暂停拾文并清空暂存<input type="checkbox" id="paused"></label>
-<label for="exclude">排除域名及子域名</label><textarea id="exclude" rows="2" placeholder="example.org，每行一个域名" spellcheck="false"></textarea>
-<p>仅在核对并处理你的追加、编辑、撤销或查看请求时读取剪贴板。10 分钟无更改自动清空暂存。系统剪贴板、同步和历史仍受设备设置管理。</p><button id="forget">清空本次暂存及撤销记录</button></section>
+<label>浮窗里隐藏文字<input type="checkbox" id="mask"></label>
+<label>暂停拾文并清空暂存文字<input type="checkbox" id="paused"></label>
+<label for="exclude">在这些网站上停用拾文</label><textarea id="exclude" rows="2" placeholder="每行填一个域名，如 example.org，也会停用其子域名" spellcheck="false"></textarea>
+<p>隐藏后只显示“已复制”等提示，点提示可查看原文。追加、编辑、撤销或查看时，拾文会核对剪贴板。10 分钟无修改会自动清空暂存。清空不影响系统剪贴板和已粘贴的文字。</p><button id="forget">清空暂存文字和撤销记录</button></section>
 </div></main><script src="shared.js"></script><script src="join.js"></script><script src="settings.js"></script></body></html>

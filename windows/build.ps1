@@ -2,7 +2,7 @@ param([ValidateSet("win-x64","win-arm64")][string]$Runtime = "win-x64")
 $ErrorActionPreference = "Stop"
 Push-Location $PSScriptRoot
 try {
-    $name = "GatherInk-0.1.0-$Runtime"
+    $name = "GatherInk-0.1.1-$Runtime"
     $path = Join-Path "artifacts" $name
     dotnet run --project tests/Tests.csproj -c Release
     if ($LASTEXITCODE -ne 0) { throw "Core tests failed" }

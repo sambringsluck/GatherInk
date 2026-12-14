@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from core import (Draft, KEYS, MAX_LENGTH, MODES, gap, ignore_app, ignore_targets, join,
+from core import (Draft, KEYS, MAX_LENGTH, MODES, binding, key_label, shortcut, gap, ignore_app, ignore_targets, join,
                   position, preferences, touched, valid)
 
 
@@ -101,6 +101,33 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(list(KEYS), ['altc', 'insert', 'plus', 'numpad'])
         for binding in KEYS:
             self.assertEqual(preferences({'key': binding})['key'], binding)
+
+    def test_custom_recording_and_labels(self):
+        for symbol, held, want in [('1', ['Ctrl'], 'Ctrl+1'), ('D', ['Shift', 'Ctrl'], 'Ctrl+Shift+D'),
+                                   ('a', ['Alt', 'Shift'], 'Alt+Shift+A'), ('F10', ['Ctrl'], 'Ctrl+F10'),
+                                   ('c', ['Alt', 'Ctrl'], 'altc'), ('Insert', ['Shift', 'Ctrl'], 'insert')]:
+            key = shortcut(symbol, held)
+            self.assertEqual(key, want)
+            self.assertEqual(preferences({'key': key})['key'], key)
+            self.assertEqual(shortcut(*binding(key)), key)
+        self.assertEqual(key_label('Ctrl+1'), 'Ctrl + 1')
+        self.assertEqual(key_label('altc'), 'Ctrl + Alt + C')
+
+    def test_reserved_and_invalid_keys(self):
+        for key in ['Ctrl+C', 'Ctrl+V', 'Ctrl+X', 'Ctrl+Z', 'Ctrl+Y', 'Ctrl+A', 'Alt+F4',
+                    'Ctrl+Shift+Z', 'Ctrl+Alt+F2', 'Ctrl+Ctrl+D', 'Super+Q', 'Shift+A',
+                    'AltGr+1', 'Ctrl+F13', 'Ctrl+Escape', 'q', 'Ctrl+', 'Ctrl+v', None, 123]:
+            self.assertIsNone(binding(key))
+            self.assertEqual(preferences({'key': key})['key'], 'altc')
+
+    def test_pointer_path_to_both_edges(self):
+        for box in [(50, 35, 220, 40), (50, 122, 220, 40)]:
+            for dest in [(55, box[1] + 18), (267, box[1] + 18)]:
+                for step in range(101):
+                    point = tuple(a + (b-a)*step/100 for a, b in zip((250, 100), dest))
+                    self.assertTrue(touched(point, (250, 100), box))
+            self.assertTrue(touched((80, 100), (250, 100), box))
+            self.assertFalse(touched((500, 100), (250, 100), box))
 
     def test_window_bounds_and_bridge(self):
         screen = (-1280, 0, 1280, 900)

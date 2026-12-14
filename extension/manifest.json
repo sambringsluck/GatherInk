@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GatherInk 拾文",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "在多个网页中选取文字，追加、编辑，再用普通粘贴键一次贴出。仅本机处理。",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "contextMenus", "clipboardRead", "clipboardWrite", "offscreen", "alarms"],

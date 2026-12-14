@@ -20,6 +20,31 @@ Check(Options.Describe(fresh.Shortcut) == "Ctrl + Alt + C", "default shortcut la
 Check(Options.Valid(Options.AlternateShortcut) &&
       Options.Describe(Options.AlternateShortcut) == "Ctrl + Shift + Insert", "alternative key");
 Check(!Options.Valid(Keys.Control | Keys.C) && !Options.Valid(Keys.Control | Keys.V), "reserve ordinary copy and paste");
+Check(Options.Valid(Keys.Control | Keys.D1) && Options.Describe(Options.LeftShortcut)=="Ctrl + 1","top row digits");
+Check(Options.Valid(Keys.Alt | Keys.Q) && Options.Describe(Keys.Alt | Keys.Q)=="Alt + Q","one handed alt");
+Check(Options.NativeModifiers(Options.LeftShortcut)==0x4002u && Options.NativeModifiers(Keys.Alt | Keys.Q)==0x4001u,
+    "actual registration modifiers");
+Check(Options.Valid(Keys.Control|Keys.NumPad1) && Options.Describe(Keys.Control|Keys.NumPad1)!="Ctrl + 1","distinguish keypad");
+Check(!Options.Valid(Keys.C) && !Options.Valid(Keys.Shift|Keys.Insert) &&
+      !Options.Valid(Keys.Control|Keys.Insert) && !Options.Valid(Keys.Control|Keys.X) &&
+      !Options.Valid(Keys.Control|Keys.Z) && !Options.Valid(Keys.Control|Keys.Shift|Keys.V), "standard actions");
+int registrations=0;
+Check(fresh.ChangeShortcut(Options.LeftShortcut, _=>{registrations++;return false;}) && registrations==0,
+    "paused never probes");
+Check(!fresh.ActivateShortcut(_=>{registrations++;return true;}) && registrations==0,"cannot activate paused");
+string encoded=System.Text.Json.JsonSerializer.Serialize(fresh);
+var restored=System.Text.Json.JsonSerializer.Deserialize<Options>(encoded)!;
+Check(restored.Shortcut==Options.LeftShortcut && restored.PreviousShortcut==Options.DefaultShortcut,"remember deferred");
+restored.Enabled=true;
+Check(restored.ActivateShortcut(k=>k==Options.DefaultShortcut) && restored.Shortcut==Options.DefaultShortcut,
+    "restore previous on conflict");
+Check(!restored.ChangeShortcut(Options.LeftShortcut,_=>false) && restored.Shortcut==Options.DefaultShortcut,
+    "live conflict preserves original");
+Check(restored.ChangeShortcut(Options.LeftShortcut,_=>true) && restored.PreviousShortcut==Keys.None,
+    "live registration");
+Check(!restored.ChangeShortcut(Keys.Control|Keys.C,_=>true) && restored.Shortcut==Options.LeftShortcut,"reject forbidden");
+Check(Options.ProgramName(@"C:\Users\Demo\WeChat.exe")=="WeChat" &&
+    Options.AppLabel("WeChat").Contains("微信") && Options.AppLabel("Custom")=="Custom.exe","application labels");
 #endif
 
 (string left, string right, string expected)[] examples = {
@@ -77,4 +102,7 @@ Rectangle a1=new(300,150,40,20), b1=new(160,80,290,40);
 Check(Hover.Near(a1,b1,new Point(320,140),9),"selection to bubble corridor");
 Check(Hover.Near(a1,b1,new Point(165,85),9),"inside preview");
 Check(!Hover.Near(a1,b1,new Point(2,405),9),"leave");
+Check(Hover.Approaching(b1, new Point(820,410),new Point(605,237)), "distant pointer approaches");
+Check(!Hover.Approaching(b1,new Point(605,237),new Point(820,410)), "pointer moves away");
+Check(!Hover.Approaching(b1,new Point(500,170),new Point(500,170)), "stationary outside");
 Console.WriteLine($"Passed {count} checks");

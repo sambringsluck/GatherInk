@@ -1,4 +1,4 @@
-# GatherInk 拾文 0.1.0 适用于 Windows
+# GatherInk 拾文 0.1.1 适用于 Windows
 
 这是一款常驻托盘的 Windows 纯文本工具。首版采用 .NET 8 WinForms 和 Windows UI Automation，面向 Windows 10/11 x64。发布包自带运行时。解压到普通用户目录后运行 GatherInk.exe，同目录下的其他文件也要保留。
 
@@ -11,7 +11,19 @@
 
 未检测到可取的选文时，若出现“8 秒内在此窗口按 Ctrl + C 追加”，在原窗口普通复制一次即可。再按追加键、关闭提示、切换窗口或超时都可取消。该兼容方式会接受等待期间该窗口内下一次可读的剪贴板更新，可在快捷键页关闭。密码框、受保护来源、权限不足、多个不连续选区等情况会跳过，未检测到选区位置时改在鼠标旁展示。
 
-**Ctrl + Alt + C** 是新安装和恢复默认时的追加键，左手可以独立完成。已有的快捷键设置会保留。若与 Word 复制格式或 AltGr 输入冲突，可在快捷键页选择 **Ctrl + Shift + Insert**，也可以录制 Ctrl 配合 Shift 或 Alt 和字母、数字、Insert 或加号键。注册失败时保留原绑定。全局注册成功仍有可能覆盖应用原有的局部快捷键。
+## 自定义追加键
+
+打开「设置 → 快捷键」，点「录制」，按下新组合，例如 **Ctrl + 1** 或 **Alt + Q**。按回车或点「保存」确认，按 Esc 或切出录制区取消。Ctrl 或 Alt 可配合字母、数字、小键盘数字、加减号、逗号、句点或 Insert，也可加 Shift。保留 Ctrl + C、Ctrl + V、Ctrl + X、Ctrl + Z、Ctrl + Insert 等常用操作。
+
+- 「恢复默认」设置为 **Ctrl + Alt + C**。也可直接选择 **Ctrl + 1** 或 **Ctrl + Shift + Insert**。更新后保留现有设置。
+- 启用时先注册新组合，失败时保留原绑定。暂停时仅保存，不临时占用热键。恢复运行时检查冲突，必要时尝试恢复暂停前的组合。
+- 注册成功后请在常用应用中试按。Ctrl + 1 常用于切换到浏览器首个标签页，Ctrl + Alt + C 可能影响 Word 复制格式或 AltGr，应用内部的快捷键冲突无法全部自动检查。
+
+## 忽略应用和清空暂存
+
+在「设置 → 隐私」点「选择应用」，选中要忽略的 .exe 文件，也可直接输入程序名并点「添加」。拾文只记录程序名，不保存路径。选中名单里的应用后点「移除」即可恢复。相同程序名的应用共享这项设置。
+
+「清空暂存」清除拾文里的文字、撤销记录和未提交的修改。系统剪贴板保持不变，仍可以用 Ctrl + V 粘贴。
 
 ## 数据边界
 
@@ -28,9 +40,9 @@ Windows PowerShell 7 和 .NET 8 SDK 环境下，在仓库根目录运行以下�
 ./windows/build.ps1
 ~~~
 
-脚本先运行跨平台核心用例，再发布并检查 x64 自包含目录，最后生成 windows/artifacts/GatherInk-0.1.0-win-x64.zip。可选参数 -Runtime win-arm64。只跑规则测试可执行 dotnet run --project windows/tests/Tests.csproj -c Release。
+脚本先运行跨平台核心用例，再发布并检查 x64 自包含目录，最后生成 windows/artifacts/GatherInk-0.1.1-win-x64.zip。可选参数 -Runtime win-arm64。只跑规则测试可执行 dotnet run --project windows/tests/Tests.csproj -c Release。
 
-GitHub Actions 工作流 Windows 在 push、pull_request 或手动触发后测试、构建并上传名为 GatherInk-0.1.0-win-x64 的压缩制品，不创建 Release。应用未签名。若系统提示无法验证发布者，请按所在组织策略核实来源。
+GitHub Actions 工作流 Windows 在 push、pull_request 或手动触发后测试、构建并上传名为 GatherInk-0.1.1-win-x64 的压缩制品，不创建 Release。应用未签名。若系统提示无法验证发布者，请按所在组织策略核实来源。
 
 ## 验收清单
 

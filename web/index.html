@@ -49,6 +49,14 @@ dialog p{font-size:13px;color:var(--muted);line-height:1.7;margin:9px 0}.prefs s
 #modelHide{padding:4px;color:var(--muted)}#again{position:absolute;right:4px;bottom:3px;font-size:11px;color:var(--green)}
 #live.down #mock{top:73px}#live.down .liveLine{top:-23px}
 @media(max-width:690px){#prefs .head{position:relative;left:0;height:48px;padding:12px 16px}.identity{display:none}.prefs{min-height:0}.prefs nav{padding:6px 8px}.prefs #defaults{position:static;font-size:11px;flex:1}.prefs nav button{width:auto;flex:1}.prefs section{padding:10px 14px}#again{font-size:10px;padding:3px;right:1px}.prefs section label{padding:10px 0}.prefs nav button{font-size:12px}#live{height:142px}}
+#recordKey{background:#e2f3ee;color:#006d59;font-weight:600}
+#keyActions{display:flex;align-items:center;justify-content:flex-end;margin:0 0 4px}
+#recordBox{background:#f1f7f5;border-radius:10px;padding:11px 13px;outline:none}
+#recordBox .side{flex-wrap:wrap;gap:6px}#recordBox .row{gap:4px}#recordBox button{padding:5px 10px}
+#keyPreview{background:white;border:1px solid #a4c7be;color:#006d59;line-height:2;font-size:13px}
+#recordBox p{margin:8px 0 0;font-size:12px;color:#405f59}
+#bind:has(#recordBox:not([hidden])) #warning{display:none}
+#bind .side{flex-wrap:wrap}#bind #addkey{max-width:100%}
 </style></head>
 <body>
 <header><div class="side"><div class="row"><svg class="logo" viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#006d5a"/><path d="M9 10h10M9 16h7M9 22h7" stroke="white" stroke-width="2.4" stroke-linecap="round"/><path d="M24 14v12m-6-6h12" stroke="#98eed3" stroke-width="2.7" stroke-linecap="round"/></svg><span class="brand">GatherInk</span><small class="sep">拾文　浮窗试用</small></div>
@@ -69,12 +77,14 @@ dialog p{font-size:13px;color:var(--muted);line-height:1.7;margin:9px 0}.prefs s
 <label class="side">优先位置<select id="where"><option value="up">选区上方</option><option value="down">选区下方</option></select></label>
 <p id="explain">鼠标移向输入框时保持显示。移到别处后自动收起，暂存文字仍会保留。编辑时不会自动收起。</p></section>
 <section id="bind" hidden><label class="side">试用平台<select id="os"><option value="mac">macOS</option><option value="win">Windows</option><option value="linux">Linux</option></select></label>
-<label class="side">普通复制<kbd id="kc"></kbd></label><label class="side">追加选中文字<select id="addkey"></select></label><label class="side">粘贴合稿<kbd id="vk"></kbd></label><p id="warning"></p></section>
+<label class="side">普通复制<kbd id="kc"></kbd></label><label class="side">追加选中文字<select id="addkey"></select></label><div id="keyActions"><button id="recordKey">录制自定义快捷键</button></div>
+<div id="recordBox" hidden tabindex="-1" role="group" aria-label="录制追加快捷键"><div class="side"><kbd id="keyPreview" aria-live="polite"></kbd><div class="row"><button id="cancelKey">取消</button><button id="saveKey" class="primary" disabled>保存</button></div></div><p id="keyHelp" role="status"></p></div>
+<label class="side">粘贴合稿<kbd id="vk"></kbd></label><p id="warning" role="status"></p></section>
 <section id="join" hidden><label class="side">当前示例的分隔方式<select id="mode"><option value="smart">智能间距</option><option value="raw">直接相连</option><option value="space">空格</option><option value="line">换行</option><option value="blank">空一行</option><option value="comma">英文逗号</option></select></label>
 <label class="side">中英文之间补空格<input type="checkbox" id="mixed" checked></label><p>预览</p><div id="example"></div><p>修改只影响之后的追加。示例分别预设为智能间距、空行和换行。</p></section>
-<section id="privacy" hidden><label class="side">隐藏复制内容预览<input type="checkbox" id="mask"></label><p>开启后，浮窗仅显示操作状态。点击提示仍可主动查看和修改全文。</p><p>本页不联网，不把暂存稿保存到磁盘。切换示例会在本页内保留各自进度，刷新页面则重置。</p><button class="plain" id="forget">清空当前暂存稿</button></section>
+<section id="privacy" hidden><label class="side">浮窗里隐藏文字<input type="checkbox" id="mask"></label><p>开启后，浮窗只显示“已复制”“已追加”等提示。点提示可查看和修改文字。</p><p>本页不联网，只在浏览器本地记住各平台的追加快捷键。暂存稿仅在本页保留，刷新后重置。</p><button class="plain" id="forget">清空此示例的暂存文字和撤销记录</button></section>
 </div></dialog>
-<dialog id="help"><div class="inner"><h2>试试从文中拼出一段话</h2><p>点文中带虚线的片段即可依次收集。也可以自己划选任意正文，按 <kbd id="hc"></kbd> 重新复制，按 <kbd id="ha"></kbd> 追加。</p><p>移开鼠标，输入框会收起。点击输入框直接修改，按 Enter 或点外面保存，Shift + Enter 换行，Esc 取消修改。点“查看暂存”可重新打开。</p><p>在下方笔记里按 <kbd id="hv"></kbd> 粘贴本页合稿。只想看浮窗时，可点“重试”重新体验。切换示例会分别保留进度。</p><p>浏览器或系统可能占用个别按键，此时可点虚线片段与粘贴按钮。编辑小框时，复制粘贴按浏览器原有方式工作。</p><div class="end"><button class="primary" data-close>知道了</button></div></div></dialog>
+<dialog id="help"><div class="inner"><h2>试试从文中拼出一段话</h2><p>点文中带虚线的片段即可依次收集。也可以自己划选任意正文，按 <kbd id="hc"></kbd> 重新复制，按 <kbd id="ha"></kbd> 追加。</p><p>移开鼠标，输入框会收起。点击输入框直接修改，按 Enter 或点外面保存，Shift + Enter 换行，Esc 取消修改。点“查看暂存”可重新打开。</p><p>在下方笔记里按 <kbd id="hv"></kbd> 粘贴本页合稿。只想看浮窗时，可点“重试”重新体验。切换示例会分别保留进度。</p><p>在设置的“快捷键”里可以录制自己的组合。若浏览器或系统占用这些按键，可点虚线片段与粘贴按钮。编辑小框时，复制粘贴按浏览器原有方式工作。</p><div class="end"><button class="primary" data-close>知道了</button></div></div></dialog>
 <dialog id="confirm"><div class="inner"><h2 id="question"></h2><p id="detail"></p><div class="end"><button id="no" data-close>取消</button><button class="primary" id="yes">确认</button></div></div></dialog>
 <script>
 // 只在两个原始片段之间插入分隔符。预览和写入共用同一结果。
@@ -183,12 +193,17 @@ function showBox(){
  if(preview.scrollWidth>preview.clientWidth){preview.style.textOverflow='clip';preview.style.direction='ltr';preview.scrollLeft=preview.scrollWidth}else preview.style.direction='ltr';
  position();schedule()
 }
+let lastPointer;
 function track(e){
+ const oldPointer=lastPointer;lastPointer={x:e.clientX,y:e.clientY};
  if(editing||bubble.hidden||$('dismiss').value!=='move'||e.pointerType==='touch')return;
  let {clientX:x,clientY:y}=e,r=bubble.getBoundingClientRect(),a=anchor;
  let inside=(z,p)=>x>=z.left-p&&x<=z.right+p&&y>=z.top-p&&y<=z.bottom+p;
  const through=x>=Math.min(a.left,r.left)-8&&x<=Math.max(a.right,r.right)+8&&y>=Math.min(a.bottom,r.bottom)-6&&y<=Math.max(a.top,r.top)+6;
- if(inside(r,9)||inside(a,9)||through){initial=false;clearTimeout(leave);leave=null}else if(!leave&&!initial)leave=setTimeout(closeBox,130);
+ if(inside(r,9)||inside(a,9)||through){initial=false;clearTimeout(leave);leave=null;return}
+ const distance=p=>Math.hypot(Math.max(0,r.left-p.x,p.x-r.right),Math.max(0,r.top-p.y,p.y-r.bottom));
+ if(oldPointer&&distance(lastPointer)<distance(oldPointer)){clearTimeout(leave);leave=null}
+ if(!leave&&!initial)leave=setTimeout(closeBox,130);
 }
 document.addEventListener('pointermove',track);
 document.documentElement.addEventListener('pointerleave',()=>{if(!bubble.hidden&&!editing&&$('dismiss').value==='move'&&!initial&&!leave)leave=setTimeout(closeBox,130)});
@@ -244,7 +259,7 @@ function paste(){if(!state.value){note('暂存稿为空。先在正文中选择�
 $('paste').onclick=paste;out.oninput=()=>{state.out=out.value;buttons()};
 $('erase').onclick=()=>{out.value=state.out='';buttons();note('目标已清空，暂存稿仍然保留。')};
 function ask(q,detail,fn){$('question').textContent=q;$('detail').textContent=detail;callback=fn;$('confirm').showModal()}
-function confirmClear(){ask('清空当前暂存稿？','本组文字和撤销记录将一起移除。已粘贴的内容会保留。',()=>{state.hist=[];state.value='';state.part=-1;preview.textContent=draft.value='';preview.removeAttribute('aria-label');closeBox();clearAnchor();buttons();note('暂存稿已清空。点虚线片段重新开始。')})}
+function confirmClear(){ask('清空当前暂存稿？','将删除本示例中暂存的文字和撤销记录。已粘贴的内容、其他示例和系统剪贴板都不会改变。',()=>{state.hist=[];state.value='';state.part=-1;preview.textContent=draft.value='';preview.removeAttribute('aria-label');closeBox();clearAnchor();buttons();note('暂存稿已清空。点虚线片段重新开始。')})}
 $('yes').onclick=()=>{$('confirm').close();callback?.();callback=null};
 $('reset').onclick=()=>{const again=()=>{Object.assign(state,{init:false,hist:[],out:'',mode:samples[index].mode});load(index,true)};if(state.out||state.hist.length)ask('重新试用当前示例？','将恢复初始片段并清空该示例的笔记。',again);else again()};
 $('scene').onchange=e=>load(+e.target.value);
@@ -254,21 +269,108 @@ $('dismiss').onchange=()=>{$('explain').textContent=({move:'鼠标移向输入�
 document.querySelectorAll('[data-pane]').forEach(b=>b.onclick=()=>{$('paneName').textContent=b.textContent;model();document.querySelectorAll('[data-pane]').forEach(el=>{el.classList.toggle('chosen',el===b);el.setAttribute('aria-pressed',String(el===b));$(el.dataset.pane).hidden=el!==b})});
 $('settings').onclick=()=>{closeBox();$('prefs').showModal();model()};$('how').onclick=()=>{closeBox();$('help').showModal()};$('forget').onclick=()=>{$('prefs').close();confirmClear()};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+const prefPrefix='gatherink.append.v1.';
+const assignments=new Map();
+const isMac=()=>$('os').value==='mac';
+const presets=()=>isMac()?['MS:KeyC','M:Digit1','M:Plus','CM:KeyC']:['CA:KeyC','CS:Insert','C:Plus','CS:Digit1'];
+const names={Equal:'=',Minus:'−',Plus:'+',NumpadAdd:'Num +',NumpadSubtract:'Num −',Backquote:'`',BracketLeft:'[',BracketRight:']',Backslash:'\\',Quote:"'",Semicolon:';',Comma:',',Period:'.',Slash:'/',Space:'Space'};
+let recording=false, pending='', temporary=false;
+function labelFor(value) {
+ const [mods,code]=value.split(':');
+ const labels=isMac()?{C:'⌃',M:'⌘',A:'⌥',S:'⇧'}:{C:'Ctrl',M:'Win',A:'Alt',S:'Shift'};
+ const name=names[code]||code.replace(/^(Key|Digit)/,'').replace(/^Numpad/,'Num ');
+ return [...Array.from(mods,m=>labels[m]),name].join(isMac()?' ':'+');
+}
+function issue(value){
+ if(!/^(?=.+:)(?:C?M?A?S?):(?:Key[A-Z]|Digit[0-9]|F[1-9]|F1[0-9]|F2[0-4]|Numpad[0-9]|Insert|End|Home|PageUp|PageDown|Arrow(?:Up|Down|Left|Right)|[A-Za-z]+)$/.test(value))return '请选择字母、数字、功能键或常用符号。';
+ const [mods,code]=value.split(':');
+ if(!/[CMA]/.test(mods))return '请同时按住 Ctrl、Alt 或 Command 等修饰键。';
+ if(!/^(?:Key[A-Z]|Digit[0-9]|F\d{1,2}|Numpad[0-9]|Insert|End|Home|PageUp|PageDown|Arrow(?:Up|Down|Left|Right))$/.test(code)&&!Object.hasOwn(names,code))return '暂不支持这个键。请换用字母、数字或常用符号。';
+ if(mods===(isMac()?'M':'C')&&/^Key[ACVXYZ]$/.test(code))return '这个组合已用于全选、复制、粘贴、剪切或撤销。请换一个。';
+ return '';
+}
+function caution(value){
+ const [mods,code]=value.split(':');
+ if(mods===(isMac()?'M':'C')&&/^Digit[1-9]$/.test(code))return '浏览器常用 '+labelFor(value)+' 切换标签页，可能优先处理。';
+ if(['Equal','Plus','Minus','NumpadAdd','NumpadSubtract','Digit0'].includes(code))return '此键常用于页面缩放，浏览器可能优先处理。';
+ if((mods==='MS'||mods==='CS')&&code==='KeyC')return '浏览器可能用这个组合打开检查工具。';
+ if(value==='CS:Insert')return '这个组合一般需要双手。';
+ if(mods.includes('C')&&mods.includes('A'))return '部分应用或 AltGr 键盘布局可能使用此组合。';
+ if(!isMac()&&mods.includes('M'))return 'Windows 键组合可能由系统优先处理。';
+ return '快捷键仅在本页生效。若系统或浏览器占用，可点击虚线片段。';
+}
+function profile(){
+ const os=$('os').value;
+ if(!assignments.has(os)){
+  let data;
+  try{data=JSON.parse(localStorage.getItem(prefPrefix+os));}catch{}
+  const valid=v=>typeof v==='string'&&v.length<28&&!issue(v);
+  const custom=valid(data?.custom)?data.custom:'';
+  const chosen=presets().includes(data?.active)||custom&&data?.active===custom?data.active:presets()[0];
+  assignments.set(os,{active:chosen,custom});
+ }
+ return assignments.get(os)
+}
+function assign(value,reset=false){
+ const v=profile();v.active=value;
+ if(reset)v.custom='';else if(!presets().includes(value))v.custom=value;
+ try{
+  const k=prefPrefix+$('os').value;
+  if(reset)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));
+  temporary=false;
+ }catch{temporary=true}
+ keys()
+}
+function endRecord(){
+ recording=false;pending='';
+ $('recordBox').hidden=true;$('recordKey').hidden=false;
+}
 function keys(){
- const mac=$('os').value==='mac';
+ endRecord();
+ if($('prefs').open)$('paneName').textContent=document.querySelector('[data-pane].chosen').textContent;
+ const mac=isMac();
  $('kc').textContent=$('hc').textContent=mac?'⌘ C':'Ctrl+C';$('kv').textContent=$('vk').textContent=$('hv').textContent=mac?'⌘ V':'Ctrl+V';
- $('addkey').replaceChildren();(mac?['⌘ ⇧ C','⌘ 1','⌘ +','⌃ ⌘ C']:['Ctrl+Alt+C','Ctrl+Shift+Insert','Ctrl++']).forEach((v,i)=>$('addkey').add(new Option(v,i)));keyInfo()
+ const p=profile(),menu=$('addkey');menu.replaceChildren();
+ presets().forEach((v,i)=>menu.add(new Option(labelFor(v),String(i))));
+ if(p.custom)menu.add(new Option(labelFor(p.custom),'custom'));
+ menu.value=presets().includes(p.active)?String(presets().indexOf(p.active)):'custom';
+ $('ha').textContent=labelFor(p.active);
+ $('warning').textContent=caution(p.active)+(temporary?' 此浏览器未允许本地保存，本次试用仍然有效。':'');
+ note('划选文字后按 '+$('kc').textContent+' 复制，按 '+labelFor(p.active)+' 追加。也可点击虚线片段。')
 }
-function keyInfo(){
- const option=$('addkey').selectedOptions[0];$('ha').textContent=option.text;
- $('warning').textContent=[$('os').value==='mac'?'左手按住 ⌘，追加时多按 ⇧。浏览器可能优先打开检查工具。':'与部分应用、AltGr 布局可能冲突。可改键或点击虚线片段。',$('os').value==='mac'?'浏览器常用 ⌘ 1 切到第一个标签页，可能优先处理。':'这个组合一般需要双手。','此键常用于页面放大，浏览器可能优先处理。','可保留浏览器检查工具和切换标签的组合。'][+option.value];note('划选文字后按 '+$('kc').textContent+' 复制，按 '+option.text+' 追加。也可点击虚线片段。')
+$('os').onchange=keys;
+$('addkey').onchange=()=>assign($('addkey').value==='custom'?profile().custom:presets()[+$('addkey').value]);
+$('recordKey').onclick=()=>{
+ recording=true;pending='';$('recordBox').hidden=false;$('recordKey').hidden=true;$('saveKey').disabled=true;
+ $('keyPreview').textContent='请按下组合键';$('keyHelp').textContent='按下想用的组合，再点保存。Esc 取消。';
+ $('recordBox').focus();
+};
+$('cancelKey').onclick=()=>{endRecord();$('recordKey').focus()};
+$('saveKey').onclick=()=>{if(pending){assign(pending);$('recordKey').focus()}};
+$('prefs').addEventListener('close',endRecord);
+document.querySelectorAll('[data-pane]').forEach(b=>b.addEventListener('click',endRecord));
+function combination(e){return (e.ctrlKey?'C':'')+(e.metaKey?'M':'')+(e.altKey?'A':'')+(e.shiftKey?'S':'')+':'+e.code}
+document.addEventListener('keydown',e=>{
+ if(!recording||!$('prefs').open||e.isComposing||e.keyCode===229||e.key==='Tab')return;
+ if(e.target.matches('button,select')&&['Enter',' ','ArrowDown','ArrowUp'].includes(e.key))return;
+ e.preventDefault();e.stopPropagation();
+ if(e.key==='Escape'){$('cancelKey').click();return}
+ if(e.key==='Enter'&&pending){$('saveKey').click();return}
+ if(e.repeat||['Control','Alt','Shift','Meta','AltGraph'].includes(e.key))return;
+ const candidate=combination(e),err=issue(candidate);pending=err?'':candidate;
+ $('saveKey').disabled=!!err;$('keyPreview').textContent=err?'请重新按键':labelFor(candidate);
+ $('keyHelp').textContent=err||caution(candidate);
+},true);
+function matchesAppend(e){
+ const active=profile().active;
+ if(active.endsWith(':Plus'))return (isMac()?e.metaKey:e.ctrlKey)&&(e.key==='+'||e.code==='NumpadAdd');
+ return combination(e)===active;
 }
-$('os').onchange=keys;$('addkey').onchange=keyInfo;
 document.addEventListener('keydown',e=>{
  if(e.isComposing||e.keyCode===229||editing||document.querySelector('dialog[open]')||e.target.tagName==='SELECT'&&e.key.startsWith('Arrow'))return;
  if(e.key==='Escape'){closeBox();return}
  const mac=$('os').value==='mac',mod=mac?e.metaKey:e.ctrlKey,norm=mod&&!e.shiftKey&&!e.altKey&&!(mac?e.ctrlKey:e.metaKey);
- const isAdd=[mac?e.metaKey&&!e.ctrlKey&&e.shiftKey&&!e.altKey&&e.code==='KeyC':e.ctrlKey&&!e.metaKey&&!e.shiftKey&&e.altKey&&e.code==='KeyC',mac?norm&&e.code==='Digit1':e.ctrlKey&&e.shiftKey&&!e.metaKey&&!e.altKey&&e.code==='Insert',mod&&(e.key==='+'||e.code==='NumpadAdd'),mac&&e.metaKey&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.code==='KeyC'][+$('addkey').value];
+ const isAdd=matchesAppend(e);
  if(norm&&e.code==='KeyV'){e.preventDefault();if(!e.repeat)paste();return}
  if(e.target===out)return;
  if(isAdd||norm&&e.code==='KeyC'){
@@ -289,5 +391,5 @@ $('live').onpointerenter=()=>{overModel=true;clearTimeout(tDemo)};
 $('modelHide').onclick=()=>$('mock').hidden=true;
 $('live').onpointerleave=()=>{overModel=false;if($('mock').hidden)return;if($('dismiss').value==='move')tDemo=setTimeout(()=>$('mock').hidden=true,130);else if($('dismiss').value==='time')model()};
 $('where').onchange=model;$('dismiss').addEventListener('change',model);$('first').onchange=()=>{model();$('mock').hidden=!$('first').checked};
-$('defaults').onclick=()=>{$('first').checked=$('mixed').checked=true;$('mask').checked=false;$('where').value='up';$('dismiss').value='move';$('dismiss').onchange();$('mode').value=state.mode=samples[index].mode;keys();sample();model();$('paneName').textContent=document.querySelector('[data-pane].chosen').textContent+'　已恢复默认';};
+$('defaults').onclick=()=>{$('first').checked=$('mixed').checked=true;$('mask').checked=false;$('where').value='up';$('dismiss').value='move';$('dismiss').onchange();$('mode').value=state.mode=samples[index].mode;assign(presets()[0],true);sample();model();$('paneName').textContent=document.querySelector('[data-pane].chosen').textContent+'　已恢复默认';};
 </script></body></html>

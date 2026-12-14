@@ -12,21 +12,49 @@ enum Join: Int, CaseIterable {
         case .space: return a+(gap ? "" : " ")+b
         case .comma: return a+(y.isWhitespace ? "," : ", ")+b
         case .line, .blank:
-            let k = a.reversed().prefix(2).prefix(while: {$0.isNewline}).count + b.prefix(2).prefix(while: {$0.isNewline}).count
-            return a + String(repeating:"\n",count:max(0,(self == .line ? 1 : 2) - k)) + b
+            // A CR at the left boundary and LF at the right form a single newline.
+            let tail = a.reversed().prefix(2).prefix(while: { $0.isNewline }).count
+            let head = b.prefix(2).prefix(while: { $0.isNewline }).count
+            let needed = self == .line ? 1 : 2
+            var extra = max(0, needed - tail - head)
+            if x == "\r" && (y == "\n" || extra > 0) {
+                extra = max(0, needed - tail - head + 1)
+            }
+            return a + String(repeating: "\n", count: extra) + b
         case .smart: break
         }
         if gap { return a+b }
         func url(_ s: Substring) -> Bool {
-            guard s.lowercased().hasPrefix("https://") || s.lowercased().hasPrefix("http://"), !s.contains(where: {$0.isWhitespace}) else { return false }
+            let prefix = s.prefix(8).lowercased()
+            guard prefix.hasPrefix("https://") || prefix.hasPrefix("http://"), !s.contains(where: {$0.isWhitespace}) else { return false }
             return URL(string:String(s))?.host != nil
         }
-        if url(a.split(omittingEmptySubsequences:false,whereSeparator:{$0.isNewline}).last ?? "") && url(b[...]) {return a+"\n"+b}
+        if url(b[...]) {
+            let start = a.lastIndex(where: { $0.isNewline }).map { a.index(after: $0) } ?? a.startIndex
+            if url(a[start...]) { return a+"\n"+b }
+        }
         let punctuation = "。，、：；？！…—～《》〈〉【】〔〕（）「」『』“”‘’·"
         if punctuation.contains(x) || punctuation.contains(y) || ",.;:!?%)}]".contains(y) || "([{".contains(x) {return a+b}
         if ".:".contains(x) && a.dropLast().last?.isNumber == true && y.isNumber {return a+b}
         if x == "," && a.dropLast().last?.isNumber == true && b.prefix(while:{$0.isNumber}).count == 3 {return a+b}
         if url(a[...]) && ("?&#=/:".contains(x) || "/#&=".contains(y)) { return a+b }
+        func initial(_ c: Character?) -> Bool {
+            guard let c = c else { return false }
+            return c.isASCII && c.isLetter
+        }
+        if x == ".", initial(a.dropLast().last), !initial(a.dropLast(2).last),
+           initial(y), b.dropFirst().first == "." { return a+b }
+        let quotes = "\"'"
+        if quotes.contains(x) {
+            guard let previous = a.dropLast().last, !previous.isWhitespace,
+                  !"([{".contains(previous) else { return a+b }
+        }
+        // Check the contraction before treating an apostrophe as a quotation mark.
+        if x == "'" || y == "'" {
+            let right = y == "'" ? b.dropFirst() : b[...]
+            let suffix = right.prefix(3).prefix { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }
+            if ["s", "t", "ll", "d", "m", "ve", "re"].contains(suffix.lowercased()) { return a+b }
+        }
         func east(_ c: Character) -> Bool {
             guard let v=c.unicodeScalars.first?.value else {return false}
             return (0x3400...0x9fff).contains(v) || (0x3040...0x30ff).contains(v) || (0x20000...0x323af).contains(v) || (0xf900...0xfaff).contains(v)
@@ -34,7 +62,9 @@ enum Join: Int, CaseIterable {
         let left = x.isLetter || x.isNumber, right = y.isLetter || y.isNumber
         if east(x) && east(y) {return a+b}
         if left && right && east(x) != east(y) {return a + (mixed ? " " : "") + b}
-        let space = (left || ".,;:!?)]}%".contains(x)) && (right || "([{".contains(y))
+        if quotes.contains(y), let next = b.dropFirst().first, initial(next) || next.isNumber,
+           (left && !east(x)) || ".,;:!?".contains(x) { return a+" "+b }
+        let space = (left || ".,;:!?)]}%".contains(x) || quotes.contains(x)) && (right || "([{".contains(y))
         return a+(space ? " " : "")+b
     }
 }
@@ -96,4 +126,48 @@ func nearBox(_ pt:NSPoint, _ a:NSRect, _ b:NSRect) -> Bool {
     if a.insetBy(dx:-9,dy:-9).contains(pt) || b.insetBy(dx:-9,dy:-9).contains(pt) {return true}
     let bottom = min(a.maxY,b.maxY), top = max(a.minY,b.minY)
     return pt.x >= min(a.minX,b.minX)-8 && pt.x <= max(a.maxX,b.maxX)+8 && pt.y >= bottom-6 && pt.y <= top+6
+}
+
+/// Track the pointer relative to the actual panel, including panels shifted at screen edges.
+/// No global event monitor is needed. The caller supplies monotonic time for each sample.
+struct PreviewPath {
+    private var previous: NSPoint
+    private var moved = false
+    private var outsideSince: TimeInterval?
+    private var approachingUntil: TimeInterval?
+
+    init(start: NSPoint) { previous = start }
+
+    mutating func shouldDismiss(at point: NSPoint, anchor: NSRect,
+                                panel: NSRect, now: TimeInterval) -> Bool {
+        // Keyboard selections can start several screens away from a stationary pointer.
+        if !moved {
+            guard hypot(previous.x-point.x, previous.y-point.y) > 3 else { return false }
+            moved = true
+        }
+        defer { previous = point }
+        if nearBox(point, anchor, panel) {
+            outsideSince = nil
+            approachingUntil = nil
+            return false
+        }
+
+        func distance(_ p: NSPoint) -> CGFloat {
+            let dx = max(panel.minX-p.x, 0, p.x-panel.maxX)
+            let dy = max(panel.minY-p.y, 0, p.y-panel.maxY)
+            return hypot(dx, dy)
+        }
+        let progress = distance(previous) - distance(point)
+        if progress > 0.25 {
+            // Keep the preview alive throughout the journey, including brief trackpad pauses.
+            approachingUntil = now + 0.35
+            outsideSince = nil
+            return false
+        }
+        if progress < -0.25 { approachingUntil = nil }
+        if let until = approachingUntil, now < until { return false }
+        if let since = outsideSince { return now-since >= 0.13 }
+        outsideSince = now
+        return false
+    }
 }

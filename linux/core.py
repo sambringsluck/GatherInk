@@ -4,7 +4,7 @@ import re
 import unicodedata
 from urllib.parse import urlsplit
 
-VERSION = '0.1.0'
+VERSION = '0.1.1'
 MAX_LENGTH = 100_000
 MODES = {'smart': '智能间距', 'space': '空格', 'raw': '直接相连',
          'line': '换行', 'blank': '空一行', 'comma': '英文逗号'}
@@ -24,13 +24,63 @@ URL = re.compile(r'https?://[^\s/\\?#]\S*', re.I)
 SUFFIX = re.compile(r"(?:s|t|ll|d|m|ve|re)\b", re.I | re.ASCII)
 
 
+# Persist symbolic keys rather than device-specific X11 keycodes.
+PRESET_KEYS = {'altc': ('c', 'Ctrl+Alt'), 'insert': ('Insert', 'Ctrl+Shift'),
+               'plus': ('equal', 'Ctrl+Shift'), 'numpad': ('KP_Add', 'Ctrl')}
+MODIFIERS = ('Ctrl', 'Alt', 'Shift')
+PROTECTED = {'Ctrl+' + c for c in 'ACVXYZ'} | {'Ctrl+Shift+Z'}
+
+
+def shortcut(symbol, modifiers):
+    """Convert an unshifted symbol and held modifiers to a validated settings key."""
+    mods = set(modifiers)
+    if not mods.issubset(MODIFIERS) or not mods.intersection(('Ctrl', 'Alt')):
+        raise ValueError('请同时按 Ctrl 或 Alt 和一个字母或数字。')
+    prefix = '+'.join(key for key in MODIFIERS if key in mods)
+    if isinstance(symbol, str) and re.fullmatch('[a-zA-Z0-9]', symbol):
+        symbol = symbol.lower()
+    for preset, pair in PRESET_KEYS.items():
+        if (symbol, prefix) == pair:
+            return preset
+    if not isinstance(symbol, str) or not re.fullmatch(r'[a-z0-9]|F(?:[1-9]|1[0-2])', symbol):
+        raise ValueError('请选择字母、主键盘数字或 F1 到 F12。')
+    combo = prefix + '+' + symbol.upper()
+    if combo in PROTECTED or combo == 'Alt+F4' or ('Ctrl' in mods and 'Alt' in mods and symbol.startswith('F')):
+        raise ValueError('请保留系统编辑和窗口快捷键，换一个组合。')
+    return combo
+
+
+def binding(value):
+    """Decode the saved name, refusing malformed or reserved bindings."""
+    if not isinstance(value, str):
+        return None
+    if value in PRESET_KEYS:
+        symbol, prefix = PRESET_KEYS[value]
+        return symbol, prefix.split('+')
+    parts = value.split('+')
+    try:
+        if shortcut(parts[-1], parts[:-1]) != value:
+            return None
+    except ValueError:
+        return None
+    symbol = parts[-1] if len(parts[-1]) > 1 else parts[-1].lower()
+    return symbol, parts[:-1]
+
+
+def key_label(value):
+    return KEYS.get(value, value.replace('+', ' + '))
+
+
 def preferences(values):
     output = dict(DEFAULTS)
     if isinstance(values, dict):
         for key, value in values.items():
             if key not in DEFAULTS or type(value) is not type(DEFAULTS[key]):
                 continue
-            if key in CHOICES and value not in CHOICES[key]:
+            if key == 'key':
+                if not binding(value):
+                    continue
+            elif key in CHOICES and value not in CHOICES[key]:
                 continue
             if isinstance(value, str) and len(value) > 512:
                 continue
@@ -182,6 +232,8 @@ def touched(pointer, anchor, box):
     bx, by, w, h = box
     on_text = abs(x - ax) <= 42 and abs(y - ay) <= 19
     on_input = bx - 8 <= x <= bx + w + 8 and by - 8 <= y <= by + h + 8
-    bridge = (min(ax, bx) - 8 <= x <= max(ax, bx + w) + 8
-              and min(ay, by + h) - 6 <= y <= max(ay, by) + 6)
+    # Cover the full travel corridor, including movement parallel to the selection
+    # before the pointer starts moving vertically towards an edge of the bubble.
+    bridge = (min(ax - 42, bx) - 10 <= x <= max(ax + 42, bx + w) + 10
+              and min(ay - 14, by + h) - 8 <= y <= max(ay + 14, by) + 8)
     return on_text or on_input or bridge

@@ -40,9 +40,8 @@ internal sealed class Events : Form
             registration = 0;
             return true;
         }
-        uint mods = 0x4002u; // MOD_NOREPEAT | MOD_CONTROL
-        if (keys.HasFlag(Keys.Alt)) mods |= 1;
-        if (keys.HasFlag(Keys.Shift)) mods |= 4;
+        if (!Options.Valid(keys)) return false;
+        uint mods = Options.NativeModifiers(keys);
         int id = registration == 1 ? 2 : 1;
         if (!Win.RegisterHotKey(Handle, id, mods, (uint)(keys & Keys.KeyCode))) return false;
         if (registration != 0) Win.UnregisterHotKey(Handle, registration);
@@ -158,15 +157,21 @@ internal sealed class Tray : ApplicationContext
     {
         bound = false;
         if (!opt.Enabled) { events.Bind(Keys.None); return; }
-        if (!(bound = events.Bind(opt.Shortcut))) Tell("追加快捷键已占用，请在拾文设置中更换。");
+        Keys requested = opt.Shortcut;
+        bool deferred = opt.PreviousShortcut != Keys.None;
+        bound = opt.ActivateShortcut(events.Bind);
+        if (!bound) Tell("追加快捷键无法注册，请在拾文设置中更换。");
+        else if (requested != opt.Shortcut) Tell("新组合无法注册，已恢复 " + Options.Describe(opt.Shortcut));
+        if (deferred && bound) UpdateSettings();
     }
-    bool Bind(Keys keys)
+    ShortcutResult Bind(Keys keys)
     {
-        if (bound && keys == opt.Shortcut) return true;
-        if (!events.Bind(keys)) return false;
-        if (!opt.Enabled) events.Bind(Keys.None);
+        if (!opt.ChangeShortcut(keys, next => bound && next == opt.Shortcut || events.Bind(next)))
+            return ShortcutResult.Conflict;
         bound = opt.Enabled;
-        opt.Shortcut = keys; UpdateSettings(); return true;
+        Disarm();
+        if (!opt.Store()) return ShortcutResult.Temporary;
+        return bound ? ShortcutResult.Saved : ShortcutResult.Deferred;
     }
     void Preferences()
     {

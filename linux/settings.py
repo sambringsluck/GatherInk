@@ -1,6 +1,6 @@
 """Gtk preferences and the always-available, foreground clipboard controls."""
 from gi.repository import Gdk, Gtk
-from core import CHOICES, KEYS, join
+from core import CHOICES, DEFAULTS, KEYS, join, key_label, shortcut
 
 CSS = b"""
 #prefs, #sidebar {background-color: @theme_bg_color;}
@@ -48,6 +48,8 @@ class Settings(Gtk.ApplicationWindow):
         self.set_position(Gtk.WindowPosition.CENTER)
         self.controller = controller
         self.controls = {}
+        self.recording = False
+        self.syncing = False
         self.set_border_width(20)
         self.connect('delete-event', self._minimize)
 
@@ -94,9 +96,17 @@ class Settings(Gtk.ApplicationWindow):
         keys.pack_start(label('系统复制和粘贴', 'heading'), False, False, 2)
         keys.pack_start(label('Ctrl + C　复制首段　　　　Ctrl + V　粘贴整稿', 'sample'), False, False, 0)
         self.option(keys, 'key', '追加选中文字').set_sensitive(bool(controller.x11))
-        keys.pack_start(label('仅在 X11 下注册追加键。部分应用不提供主选区。'
-                              'Ctrl + Shift + = 和小键盘加号可能与页面缩放冲突。'
-                              '默认用左手按 Ctrl + Alt + C。若与 AltGr 输入或应用内快捷键冲突，请改用其他组合。', 'minor'), False, False, 0)
+        customize = Gtk.Box(spacing=8)
+        customize.pack_start(button('录制快捷键', self.record_shortcut, True), False, False, 0)
+        customize.pack_start(button('恢复默认', self.reset_shortcut), False, False, 0)
+        customize.set_sensitive(bool(controller.x11))
+        keys.pack_start(customize, False, False, 0)
+        explanation = ('仅在 X11 开启自动收集后生效。可录制 Ctrl + 1 等左手组合。'
+                       '快捷键可能与浏览器、AltGr 输入或应用内操作冲突，请在常用应用中试按。'
+                       if controller.x11 else
+                       '当前无法使用 X11 全局键。Wayland 不支持录制和注册追加键，'
+                       '请在下方点击「开始新稿」或「追加剪贴板」。')
+        keys.pack_start(label(explanation, 'minor'), False, False, 0)
 
         mode = page('join', '拼接')
         self.option(mode, 'mode', '分隔方式')
@@ -108,15 +118,23 @@ class Settings(Gtk.ApplicationWindow):
 
         privacy = page('privacy', '隐私')
         self.option(privacy, 'mask', '隐藏浮窗中的文字预览')
-        privacy.pack_start(label('额外排除的 X11 应用类名，用逗号分隔', 'minor'), False, False, 0)
+        privacy.pack_start(label('跳过这些应用中的复制内容'), False, False, 0)
+        info = ('从打开的应用中选择，或填写应用的英文名称。多个名称用逗号分隔。'
+                if controller.x11 else '当前仅支持手动收集。Wayland 无法识别复制内容来自哪个应用。')
+        privacy.pack_start(label(info, 'minor'), False, False, 0)
         exclude = Gtk.Entry(max_length=512, placeholder_text='例如 Firefox, Chromium')
         exclude.set_text(controller.prefs['exclude'])
         exclude.set_sensitive(bool(controller.x11))
         exclude.connect('changed', lambda entry: controller.update('exclude', entry.get_text()))
-        privacy.pack_start(exclude, False, False, 0)
-        privacy.pack_start(label('不联网，只保存偏好。敏感内容识别并不完整，处理密码前请关闭自动收集。'
-                                 '清空草稿不会删除系统剪贴板或第三方历史。', 'minor'), False, False, 0)
-        privacy.pack_start(button('清空草稿和撤销记录', controller.clear_confirm), False, False, 0)
+        exclude_row = Gtk.Box(spacing=8)
+        exclude_row.pack_start(exclude, True, True, 0)
+        exclude_row.pack_end(button('选择应用…', lambda: self.pick_app(exclude)), False, False, 0)
+        exclude_row.set_sensitive(bool(controller.x11))
+        privacy.pack_start(exclude_row, False, False, 0)
+        privacy.pack_start(label('隐藏预览仍会收集文字。拾文有时无法识别来源，复制密码前请先关闭自动收集。'
+                                 '清空后无法撤销，系统剪贴板和已粘贴的内容不变。', 'minor'), False, False, 0)
+        self.clear_button = button('清空暂存文字和撤销记录', controller.clear_confirm)
+        privacy.pack_start(self.clear_button, False, False, 0)
 
         layout.pack_start(Gtk.Separator(), False, False, 0)
         actions = Gtk.Box(spacing=8)
@@ -134,6 +152,107 @@ class Settings(Gtk.ApplicationWindow):
         layout.show_all()
         self.refresh()
 
+    def pick_app(self, entry):
+        names = self.controller.x11.application_names()
+        if not names:
+            self.controller.note('没有找到应用。请先打开目标应用，或直接填写名称。')
+            return
+        dialog = Gtk.Dialog(title='选择要跳过的应用', transient_for=self, modal=True)
+        dialog.add_button('取消', Gtk.ResponseType.CANCEL)
+        dialog.add_button('添加', Gtk.ResponseType.OK)
+        box = dialog.get_content_area()
+        box.set_border_width(16)
+        choices = Gtk.ComboBoxText()
+        for name in names:
+            choices.append_text(name)
+        choices.set_active(0)
+        box.pack_start(choices, False, False, 0)
+        dialog.show_all()
+        if dialog.run() == Gtk.ResponseType.OK:
+            name = choices.get_active_text()
+            existing = [n.strip() for n in entry.get_text().replace('，', ',').split(',') if n.strip()]
+            if name and name not in {n.casefold() for n in existing}:
+                value = ', '.join(existing + [name])
+                if len(value) <= 512:
+                    entry.set_text(value)
+                else:
+                    self.controller.note('列表已满，请删除不再需要的应用。')
+        dialog.destroy()
+
+    def reset_shortcut(self):
+        self.set_option('key', DEFAULTS['key'])
+        self.sync()
+
+    def record_shortcut(self):
+        if not self.controller.x11 or self.recording:
+            return
+        dialog = Gtk.Dialog(title='录制追加快捷键', transient_for=self, modal=True)
+        dialog.add_button('取消', Gtk.ResponseType.CANCEL)
+        save = dialog.add_button('保存', Gtk.ResponseType.OK)
+        save.set_sensitive(False)
+        content = dialog.get_content_area()
+        content.set_border_width(18)
+        content.set_spacing(12)
+        content.pack_start(label('按下新组合键', 'heading'), False, False, 0)
+        preview = label('等待按键…', 'sample')
+        content.pack_start(preview, False, False, 0)
+        hint = label('按住 Ctrl 或 Alt，再按字母、数字或 F1–F12。'
+                     '可同时按 Shift。按 Esc 取消，按 Enter 保存。', 'minor')
+        content.pack_start(hint, False, False, 0)
+        candidate = None
+
+        def capture(_dialog, event):
+            nonlocal candidate
+            if event.keyval == Gdk.KEY_Escape:
+                dialog.response(Gtk.ResponseType.CANCEL)
+                return True
+            if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+                if candidate:
+                    dialog.response(Gtk.ResponseType.OK)
+                return True
+            if getattr(event, 'is_modifier', False):
+                return True
+            flags = Gdk.ModifierType
+            mods = [name for name, flag in [('Ctrl', flags.CONTROL_MASK), ('Alt', flags.MOD1_MASK),
+                                            ('Shift', flags.SHIFT_MASK)] if event.state & flag]
+            # Translate the unshifted base key, so Ctrl+Shift+1 is not stored as '!'.
+            keymap = Gdk.Keymap.get_for_display(self.get_display())
+            ok, keyval, _, _, _ = keymap.translate_keyboard_state(
+                event.hardware_keycode, flags(0), event.group)
+            symbol = Gdk.keyval_name(keyval if ok else event.keyval)
+            try:
+                if event.state & (flags.MOD4_MASK | flags.MOD5_MASK | flags.SUPER_MASK):
+                    raise ValueError('请勿使用 Super 或 AltGr。')
+                candidate = shortcut(symbol, mods)
+                preview.set_text(key_label(candidate))
+            except ValueError as exc:
+                candidate = None
+                preview.set_text(str(exc))
+            save.set_sensitive(candidate is not None)
+            return True
+
+        def current_key():
+            nonlocal candidate
+            if dialog.is_active():
+                candidate = self.controller.prefs['key']
+                preview.set_text(key_label(candidate))
+                save.set_sensitive(True)
+
+        dialog.connect('key-press-event', capture)
+        previous = self.controller.x11.on_key
+        self.controller.x11.on_key = current_key
+        self.recording = True
+        try:
+            dialog.show_all()
+            response = dialog.run()
+        finally:
+            self.controller.x11.on_key = previous
+            self.recording = False
+            dialog.destroy()
+        if response == Gtk.ResponseType.OK and candidate:
+            self.set_option('key', candidate)
+            self.sync()
+
     def option(self, parent, key, title):
         value = self.controller.prefs[key]
         row = Gtk.Box(spacing=8)
@@ -142,6 +261,8 @@ class Settings(Gtk.ApplicationWindow):
             widget = Gtk.ComboBoxText()
             for code, name in CHOICES[key].items():
                 widget.append(code, name)
+            if key == 'key' and value not in KEYS:
+                widget.append(value, '自定义　' + key_label(value))
             widget.set_active_id(value)
             widget.connect('changed', lambda w: self.set_option(key, w.get_active_id()))
         else:
@@ -154,26 +275,38 @@ class Settings(Gtk.ApplicationWindow):
         return widget
 
     def set_option(self, key, value):
-        if self.controller.prefs[key] == value:
+        if self.syncing or value is None or self.controller.prefs[key] == value:
             return
         if not self.controller.update(key, value):
             self.sync()
         self.refresh()
 
     def sync(self):
-        for key, widget in self.controls.items():
-            if key in CHOICES:
-                widget.set_active_id(self.controller.prefs[key])
-            else:
-                widget.set_active(self.controller.prefs[key])
+        self.syncing = True
+        try:
+            for key, widget in self.controls.items():
+                value = self.controller.prefs[key]
+                if key == 'key':
+                    widget.remove_all()
+                    for code, title in KEYS.items():
+                        widget.append(code, title)
+                    if value not in KEYS:
+                        widget.append(value, '自定义　' + key_label(value))
+                if key in CHOICES:
+                    widget.set_active_id(value)
+                else:
+                    widget.set_active(value)
+        finally:
+            self.syncing = False
 
     def refresh(self):
         draft, prefs = self.controller.draft, self.controller.prefs
         self.open_button.set_sensitive(bool(draft.text))
+        self.clear_button.set_sensitive(bool(draft.text))
         self.undo_button.set_sensitive(bool(draft.undo_stack))
         self.controls['mixed'].set_sensitive(prefs['mode'] == 'smart')
         self.example.set_text(join('研究', 'AI models', prefs['mode'], prefs['mixed']))
-        self.hint.set_text(KEYS[prefs['key']] + '　追加')
+        self.hint.set_text(key_label(prefs['key']) + '　追加')
         self.hint.set_visible(prefs['enabled'])
         self.manual.set_visible(not prefs['enabled'])
 

@@ -1,6 +1,7 @@
 """X11 selection ownership and one passive hotkey grab. No keyboard monitor."""
 from Xlib import X, XK, display, error
 from gi.repository import GLib
+from core import binding
 
 
 def xid(obj):
@@ -39,13 +40,24 @@ class X11:
         except (error.BadWindow, UnicodeError):
             return set()
 
+    def application_names(self):
+        # Read only class names and only when the user opens the app picker.
+        prop = self.root.get_full_property(self.dpy.intern_atom('_NET_CLIENT_LIST'), X.AnyPropertyType)
+        if prop is None:
+            return []
+        names = set()
+        for number in prop.value[:512]:
+            names.update(self.classes(int(number)))
+        return sorted(name for name in names if name.isprintable() and not any(
+            ch in name for ch in ',，') and 'gatherink' not in name)
+
     def bind(self, name):
-        sym, mask = {
-            'insert': ('Insert', X.ControlMask | X.ShiftMask),
-            'altc': ('c', X.ControlMask | X.Mod1Mask),
-            'plus': ('equal', X.ControlMask | X.ShiftMask),
-            'numpad': ('KP_Add', X.ControlMask),
-        }[name]
+        parsed = binding(name)
+        if not parsed:
+            return False
+        sym, modifiers = parsed
+        masks = {'Ctrl': X.ControlMask, 'Shift': X.ShiftMask, 'Alt': X.Mod1Mask}
+        mask = sum(masks[m] for m in modifiers)
         code = self.dpy.keysym_to_keycode(XK.string_to_keysym(sym))
         if not code:
             return False

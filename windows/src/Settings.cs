@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace GatherInk;
@@ -14,9 +16,24 @@ internal sealed class Settings : Form
     readonly Panel[] panels = new Panel[4];
     readonly Button[] nav = new Button[4];
     readonly Button pause;
-    public void Status(bool enabled) { pause.Text = enabled ? "暂停拾文" : "启用拾文"; }
+    Action? refreshKeys;
+    public void Status(bool enabled)
+    {
+        pause.Text = enabled ? "暂停拾文" : "启用拾文";
+        refreshKeys?.Invoke();
+    }
 
-    public Settings(Options opt, Func<Keys,bool> bind, Action update, Action toggle, Action clear)
+    sealed class Recorder : Button
+    {
+        internal Func<Keys,bool>? CaptureKey;
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (CaptureKey?.Invoke(keyData) == true) return true;
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+    }
+
+    public Settings(Options opt, Func<Keys,ShortcutResult> bind, Action update, Action toggle, Action clear)
     {
         Text = "GatherInk 拾文设置";
         StartPosition = FormStartPosition.CenterScreen;
@@ -96,28 +113,78 @@ internal sealed class Settings : Form
         TextAt(look,"鼠标从选区移向输入框时保持显示，离开后收起。点击文字编辑，回车保存，Shift + 回车换行，Esc 取消。",0,274,444,76,true);
 
         var keys=panels[1];
-        TextAt(keys,"普通复制     Ctrl + C                         粘贴合稿     Ctrl + V",0,54,444,36,true);
-        TextAt(keys,"追加选文",0,110,100,34);
-        var box=new TextBox { ReadOnly=true, BackColor=Soft, Bounds=new(116,114,326,36), Text=Options.Describe(opt.Shortcut),
-            AccessibleName="按下新的追加快捷键" };
-        keys.Controls.Add(box);
-        var hint=TextAt(keys,"点击上方输入框，再按 Ctrl 配合 Shift 或 Alt 和字母、数字、Insert 或加号键。",0,191,444,64,true);
+        TextAt(keys,"普通复制     Ctrl + C                         粘贴合稿     Ctrl + V",0,46,444,32,true);
+        TextAt(keys,"追加选文",0,89,88,36);
+        var box=TextAt(keys,Options.Describe(opt.Shortcut),90,89,244,36);
+        box.BackColor=Soft; box.Padding=new Padding(8,0,8,0);box.Cursor=Cursors.Hand;
+        var record=new Recorder { Text="录制", Bounds=new(344,89,100,36), FlatStyle=FlatStyle.Flat,
+            BackColor=Mint, ForeColor=Green, Cursor=Cursors.Hand, AccessibleName="录制新的追加键" };
+        record.FlatAppearance.BorderSize=0;
+        keys.Controls.Add(record);
+        const string guide="点“录制”，按 Ctrl 或 Alt 搭配字母、数字等，可再加 Shift。回车保存，Esc 取消。";
+        var hint=TextAt(keys,guide,0,131,444,54,true);
+        Keys candidate=Keys.None;
+        void ResetRecorder(string message)
+        {
+            candidate=Keys.None;
+            record.CaptureKey=null;
+            record.Text="录制";
+            box.Text=Options.Describe(opt.Shortcut);
+            hint.Text=message;
+        }
+        refreshKeys=()=>ResetRecorder(opt.Enabled ? guide : "暂停中。可先保存组合，启用拾文后检查是否冲突。");
+        refreshKeys();
         void SetKey(Keys value)
         {
-            if (!Options.Valid(value)) { hint.Text="请使用 Ctrl 和 Shift 或 Alt，再加一个字母、数字、Insert 或加号键。";return; }
-            if (!bind(value)) {hint.Text="快捷键已被占用，保留原设置。请试用其他组合。";return;}
-            box.Text=Options.Describe(value);
-            hint.Text="已保存。请在常用应用中测试，注册成功仍可能与应用内快捷键冲突。";
+            var result=bind(value);
+            ResetRecorder(result switch
+            {
+                ShortcutResult.Conflict=>"无法注册这个组合，已保留原设置。请试用其他组合。",
+                ShortcutResult.Temporary=>"无法写入偏好文件。此次改动仅在当前会话中保留。",
+                ShortcutResult.Deferred=>"已保存，当前仍暂停。启用后检查冲突，如有冲突将尝试恢复原键。",
+                _=>"已保存。请在常用应用中试按，系统无法检测所有应用内冲突。"
+            });
         }
-        box.KeyDown += (_,e)=>
+        void BeginRecording()
         {
-            if (e.KeyCode is Keys.ControlKey or Keys.ShiftKey or Keys.Menu or Keys.Tab) return;
-            e.SuppressKeyPress=true; SetKey(e.KeyData);
+            record.Focus();
+            candidate=Keys.None;
+            record.Text="取消";
+            box.Text="请按下新组合…";
+            hint.Text="可用 Ctrl + 1、Alt + Q 或 Ctrl + Shift + A 等。按 Esc 取消。";
+            record.CaptureKey=data=>
+            {
+                var code=data & Keys.KeyCode;
+                if (code==Keys.Escape) { ResetRecorder("已取消，原快捷键不变。"); return true; }
+                if (code==Keys.Tab || data==(Keys.Alt | Keys.F4)) { ResetRecorder(guide);return false; }
+                if (code is Keys.ControlKey or Keys.Menu or Keys.ShiftKey) return true;
+                if (data==Keys.Enter && candidate!=Keys.None) { SetKey(candidate);return true; }
+                if (!Options.Valid(data))
+                {
+                    candidate=Keys.None; record.Text="取消"; box.Text="请换一个组合…";
+                    hint.Text="请加 Ctrl 或 Alt。复制、粘贴、剪切、撤销等常用组合已保留。";
+                    return true;
+                }
+                candidate=data;
+                box.Text=Options.Describe(data);
+                record.Text="保存";
+                hint.Text="按回车或点“保存”使用此组合。Esc 取消，也可以直接重录。";
+                return true;
+            };
+        }
+        record.Click+=(_,_)=>{
+            if (record.CaptureKey==null) BeginRecording();
+            else if (candidate!=Keys.None) SetKey(candidate);
+            else ResetRecorder(guide);
         };
-        Btn(keys,"恢复默认",116,150,142,()=>SetKey(Options.DefaultShortcut));
-        Btn(keys,Options.Describe(Options.AlternateShortcut),269,150,173,()=>SetKey(Options.AlternateShortcut));
-        TextAt(keys,"默认组合 Ctrl + Alt + C 可用左手操作。若与 Word 复制格式或 AltGr 输入冲突，请改键。",0,248,444,46,true);
-        Check(keys,"无法取得选区时，提示在 8 秒内手动复制追加",305,opt.Fallback,x=>opt.Fallback=x);
+        record.LostFocus+=(_,_)=>{ if (record.CaptureKey!=null) ResetRecorder(guide); };
+        Deactivate+=(_,_)=>{ if (record.CaptureKey!=null) ResetRecorder(guide); };
+        box.Click+=(_,_)=>BeginRecording();
+        Btn(keys,"恢复默认",0,198,110,()=>SetKey(Options.DefaultShortcut));
+        Btn(keys,Options.Describe(Options.LeftShortcut),120,198,126,()=>SetKey(Options.LeftShortcut));
+        Btn(keys,Options.Describe(Options.AlternateShortcut),256,198,188,()=>SetKey(Options.AlternateShortcut));
+        TextAt(keys,"默认 Ctrl + Alt + C 可能影响 Word 复制格式或 AltGr。Ctrl + 1 在浏览器通常会切到首个标签页。",0,241,444,66,true);
+        Check(keys,"无法取得选区时，提示在 8 秒内手动复制追加",319,opt.Fallback,x=>opt.Fallback=x);
 
         var join=panels[2];
         var output=TextAt(join,"",0,220,444,106); output.BackColor=Soft;output.Padding=new Padding(12,0,12,0);
@@ -129,14 +196,60 @@ internal sealed class Settings : Form
         TextAt(join,"更改分隔方式只影响之后的追加。",0,333,444,40,true);
 
         var privacy=panels[3];
-        Check(privacy,"隐藏浮窗正文，点击后查看",56,opt.Mask,x=>opt.Mask=x);
-        TextAt(privacy,"额外排除的程序名，用逗号分隔",0,109,444,31);
-        var excluded=new TextBox { Bounds=new(0,148,444,34), Text=opt.Excluded, PlaceholderText="例如  WeChat.exe, Teams.exe", AccessibleName="排除的程序" };
+        Check(privacy,"浮窗隐藏文字，点开才显示",42,opt.Mask,x=>opt.Mask=x);
+        TextAt(privacy,"忽略这些应用的复制",0,83,215,30);
+        var excluded=new ListBox { Bounds=new(0,118,444,76), AccessibleName="已忽略的应用",
+            IntegralHeight=false, BorderStyle=BorderStyle.FixedSingle };
         privacy.Controls.Add(excluded);
-        excluded.TextChanged += (_,_)=>{ opt.Excluded=excluded.Text;update(); };
-        TextAt(privacy,"启用后，拾文读取新复制的文字和主动追加的选文。仅在内存暂存，默认跳过常用密码管理器。无法识别所有敏感内容。系统和其他应用仍可能保留剪贴板副本。",0,190,444,92,true);
-        Btn(privacy,"清空当前暂存稿",0,303,166,clear);
-        TextAt(privacy,"保留系统剪贴板原文",178,303,266,36,true);
+        var names=opt.Excluded.Split(new[]{',',';','，','；','\r','\n'},
+            StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)
+            .Select(Options.ProgramName).Where(x=>x.Length>0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var manual=new TextBox { Bounds=new(0,202,315,32), PlaceholderText="也可输入程序名，如 WeChat.exe", AccessibleName="程序名" };
+        privacy.Controls.Add(manual);
+        Button? remove=null;
+        void FillApps()
+        {
+            excluded.Items.Clear();
+            foreach(string name in names) excluded.Items.Add(Options.AppLabel(name));
+            if (names.Count==0) excluded.Items.Add("尚未添加其他应用");
+            excluded.Enabled=names.Count>0;
+            if (names.Count>0) excluded.SelectedIndex=names.Count-1;
+            if (remove!=null) remove.Enabled=names.Count>0;
+        }
+        void SaveApps()
+        {
+            opt.Excluded=string.Join(", ",names);
+            FillApps();update();
+        }
+        void AddApp(string name)
+        {
+            string id=Options.ProgramName(name);
+            if (id.Length==0) {manual.Focus();return;}
+            if (!names.Contains(id,StringComparer.OrdinalIgnoreCase)) names.Add(id);
+            manual.Clear();SaveApps();
+        }
+        Btn(privacy,"选择应用…",220,80,120,()=>
+        {
+            using var picker=new OpenFileDialog {Title="选择要忽略的应用",Filter="应用程序 (*.exe)|*.exe",
+                CheckFileExists=true, Multiselect=false, RestoreDirectory=true };
+            if (picker.ShowDialog(this)==DialogResult.OK) AddApp(picker.SafeFileName);
+        });
+        remove=Btn(privacy,"移除",350,80,94,()=>
+        {
+            if (excluded.SelectedIndex<0 || names.Count==0) return;
+            names.RemoveAt(excluded.SelectedIndex);
+            SaveApps();
+        });
+        Btn(privacy,"添加",327,198,117,()=>AddApp(manual.Text));
+        manual.KeyDown+=(_,e)=>{if (e.KeyCode==Keys.Enter) { e.SuppressKeyPress=true;AddApp(manual.Text); }};
+        FillApps();
+        TextAt(privacy,"自动跳过常见密码管理器，无法识别全部敏感信息。处理机密资料时可暂停。锁屏或闲置约 10 分钟后清空本地暂存。",0,238,444,73,true);
+        Btn(privacy,"清空暂存",0,329,122,()=>
+        {
+            if (MessageBox.Show(this,"清除拾文里的文字、撤销记录和未保存的修改？系统剪贴板会保留，仍可按 Ctrl + V 粘贴。",
+                "清空暂存", MessageBoxButtons.OKCancel, MessageBoxIcon.Question)==DialogResult.OK) clear();
+        });
+        TextAt(privacy,"只清除拾文里的文字，仍可正常粘贴。",137,329,307,36,true);
         SelectPage(0);
     }
 }

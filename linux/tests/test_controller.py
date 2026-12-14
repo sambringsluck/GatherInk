@@ -1,5 +1,7 @@
 """Exercise the clipboard state machine without importing GTK or touching a clipboard."""
 from pathlib import Path
+import json
+import tempfile
 from types import SimpleNamespace
 from unittest import TestCase, mock
 import importlib.util
@@ -113,6 +115,37 @@ class ControllerTests(TestCase):
         app.primary.deliver('Stale')
         self.assertFalse(app.clipboard.writes)
         self.assertEqual(app.draft.text, 'First')
+
+    def test_editing_and_recording_protect_draft(self):
+        app = self.app
+        app.draft.reset('Editing')
+        app.bubble.editing = True
+        app.owner_changed(None, None)
+        self.assertEqual(app.draft.text, 'Editing')
+        app.bubble.editing = False
+        app.window.recording = True
+        app.read('primary')
+        self.assertFalse(app.primary.pending)
+
+    def test_custom_key_persistence_and_conflict(self):
+        app = self.app
+        app.handler = 1
+        with tempfile.TemporaryDirectory() as folder:
+            app.path = Path(folder) / 'prefs.json'
+            app.x11.bind.return_value = True
+            self.assertTrue(app.update('key', 'Ctrl+1'))
+            self.assertEqual(preferences(json.loads(app.path.read_text()))['key'], 'Ctrl+1')
+            app.x11.bind.return_value = False
+            self.assertFalse(app.update('key', 'Ctrl+Shift+D'))
+            self.assertFalse(app.update('key', 'Ctrl+C'))
+            self.assertEqual(app.prefs['key'], 'Ctrl+1')
+            self.assertEqual(preferences(json.loads(app.path.read_text()))['key'], 'Ctrl+1')
+            app.prefs['enabled'] = False
+            app.x11.bind.return_value = True
+            self.assertTrue(app.update('key', 'altc'))
+            app.x11.unbind.assert_called_once()
+            app.x11 = None
+            self.assertFalse(app.update('key', 'Ctrl+1'))
 
     def test_manual_mode_reads_only_on_direct_actions(self):
         app = self.app

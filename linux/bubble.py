@@ -144,7 +144,8 @@ class Bubble(Gtk.Window):
                 self.leave_at = now
         elif mode == 'time':
             x, y, w, h = bounds
-            if x <= where[0] <= x + w and y <= where[1] <= y + h:
+            hovering = x <= where[0] <= x + w and y <= where[1] <= y + h
+            if hovering or (where != self.anchor and touched(where, self.anchor, bounds)):
                 self.last_hover = now
         source_changed = self.source and self.controller.x11.active_window() != self.source
         if (source_changed or (self.leave_at is not None and now - self.leave_at >= .130)
